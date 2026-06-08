@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+
+<html>
+
+<head>
+
+<meta charset="utf-8" />
+<meta name="generator" content="pandoc" />
+<meta http-equiv="X-UA-Compatible" content="IE=EDGE" />
+
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+
+<meta name="author" content="Simon Rio" />
+
+
+<title>AdmixPoly-vignette</title>
+
+<script>// Pandoc 2.9 adds attributes on both header and div. We remove the former (to
+// be compatible with the behavior of Pandoc < 2.8).
+document.addEventListener('DOMContentLoaded', function(e) {
+  var hs = document.querySelectorAll("div.section[class*='level'] > :first-child");
+  var i, h, a;
+  for (i = 0; i < hs.length; i++) {
+    h = hs[i];
+    if (!/^h[1-6]$/i.test(h.tagName)) continue;  // it should be a header h1-h6
+    a = h.attributes;
+    while (a.length > 0) h.removeAttribute(a[0].name);
+  }
+});
+</script>
+
+<style type="text/css">
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+span.underline{text-decoration: underline;}
+div.column{display: inline-block; vertical-align: top; width: 50%;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+</style>
+
+
+
+<style type="text/css">
+code {
+white-space: pre;
+}
+.sourceCode {
+overflow: visible;
+}
+</style>
+<style type="text/css" data-origin="pandoc">
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+{ counter-reset: source-line 0; }
+pre.numberSource code > span
+{ position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+{ content: counter(source-line);
+position: relative; left: -1em; text-align: right; vertical-align: baseline;
+border: none; display: inline-block;
+-webkit-touch-callout: none; -webkit-user-select: none;
+-khtml-user-select: none; -moz-user-select: none;
+-ms-user-select: none; user-select: none;
+padding: 0 4px; width: 4em;
+color: #aaaaaa;
+}
+pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa; padding-left: 4px; }
+div.sourceCode
+{ }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+code span.al { color: #ff0000; font-weight: bold; } 
+code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.at { color: #7d9029; } 
+code span.bn { color: #40a070; } 
+code span.bu { color: #008000; } 
+code span.cf { color: #007020; font-weight: bold; } 
+code span.ch { color: #4070a0; } 
+code span.cn { color: #880000; } 
+code span.co { color: #60a0b0; font-style: italic; } 
+code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.do { color: #ba2121; font-style: italic; } 
+code span.dt { color: #902000; } 
+code span.dv { color: #40a070; } 
+code span.er { color: #ff0000; font-weight: bold; } 
+code span.ex { } 
+code span.fl { color: #40a070; } 
+code span.fu { color: #06287e; } 
+code span.im { color: #008000; font-weight: bold; } 
+code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.kw { color: #007020; font-weight: bold; } 
+code span.op { color: #666666; } 
+code span.ot { color: #007020; } 
+code span.pp { color: #bc7a00; } 
+code span.sc { color: #4070a0; } 
+code span.ss { color: #bb6688; } 
+code span.st { color: #4070a0; } 
+code span.va { color: #19177c; } 
+code span.vs { color: #4070a0; } 
+code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } 
+</style>
+<script>
+// apply pandoc div.sourceCode style to pre.sourceCode instead
+(function() {
+  var sheets = document.styleSheets;
+  for (var i = 0; i < sheets.length; i++) {
+    if (sheets[i].ownerNode.dataset["origin"] !== "pandoc") continue;
+    try { var rules = sheets[i].cssRules; } catch (e) { continue; }
+    var j = 0;
+    while (j < rules.length) {
+      var rule = rules[j];
+      // check if there is a div.sourceCode rule
+      if (rule.type !== rule.STYLE_RULE || rule.selectorText !== "div.sourceCode") {
+        j++;
+        continue;
+      }
+      var style = rule.style.cssText;
+      // check if color or background-color is set
+      if (rule.style.color === '' && rule.style.backgroundColor === '') {
+        j++;
+        continue;
+      }
+      // replace div.sourceCode by a pre.sourceCode rule
+      sheets[i].deleteRule(j);
+      sheets[i].insertRule('pre.sourceCode{' + style + '}', j);
+    }
+  }
+})();
+</script>
+
+
+
+
+<style type="text/css">body {
+background-color: #fff;
+margin: 1em auto;
+max-width: 700px;
+overflow: visible;
+padding-left: 2em;
+padding-right: 2em;
+font-family: "Open Sans", "Helvetica Neue", Helvetica, Arial, sans-serif;
+font-size: 14px;
+line-height: 1.35;
+}
+#TOC {
+clear: both;
+margin: 0 0 10px 10px;
+padding: 4px;
+width: 400px;
+border: 1px solid #CCCCCC;
+border-radius: 5px;
+background-color: #f6f6f6;
+font-size: 13px;
+line-height: 1.3;
+}
+#TOC .toctitle {
+font-weight: bold;
+font-size: 15px;
+margin-left: 5px;
+}
+#TOC ul {
+padding-left: 40px;
+margin-left: -1.5em;
+margin-top: 5px;
+margin-bottom: 5px;
+}
+#TOC ul ul {
+margin-left: -2em;
+}
+#TOC li {
+line-height: 16px;
+}
+table {
+margin: 1em auto;
+border-width: 1px;
+border-color: #DDDDDD;
+border-style: outset;
+border-collapse: collapse;
+}
+table th {
+border-width: 2px;
+padding: 5px;
+border-style: inset;
+}
+table td {
+border-width: 1px;
+border-style: inset;
+line-height: 18px;
+padding: 5px 5px;
+}
+table, table th, table td {
+border-left-style: none;
+border-right-style: none;
+}
+table thead, table tr.even {
+background-color: #f7f7f7;
+}
+p {
+margin: 0.5em 0;
+}
+blockquote {
+background-color: #f6f6f6;
+padding: 0.25em 0.75em;
+}
+hr {
+border-style: solid;
+border: none;
+border-top: 1px solid #777;
+margin: 28px 0;
+}
+dl {
+margin-left: 0;
+}
+dl dd {
+margin-bottom: 13px;
+margin-left: 13px;
+}
+dl dt {
+font-weight: bold;
+}
+ul {
+margin-top: 0;
+}
+ul li {
+list-style: circle outside;
+}
+ul ul {
+margin-bottom: 0;
+}
+pre, code {
+background-color: #f7f7f7;
+border-radius: 3px;
+color: #333;
+white-space: pre-wrap; 
+}
+pre {
+border-radius: 3px;
+margin: 5px 0px 10px 0px;
+padding: 10px;
+}
+pre:not([class]) {
+background-color: #f7f7f7;
+}
+code {
+font-family: Consolas, Monaco, 'Courier New', monospace;
+font-size: 85%;
+}
+p > code, li > code {
+padding: 2px 0px;
+}
+div.figure {
+text-align: center;
+}
+img {
+background-color: #FFFFFF;
+padding: 2px;
+border: 1px solid #DDDDDD;
+border-radius: 3px;
+border: 1px solid #CCCCCC;
+margin: 0 5px;
+}
+h1 {
+margin-top: 0;
+font-size: 35px;
+line-height: 40px;
+}
+h2 {
+border-bottom: 4px solid #f7f7f7;
+padding-top: 10px;
+padding-bottom: 2px;
+font-size: 145%;
+}
+h3 {
+border-bottom: 2px solid #f7f7f7;
+padding-top: 10px;
+font-size: 120%;
+}
+h4 {
+border-bottom: 1px solid #f7f7f7;
+margin-left: 8px;
+font-size: 105%;
+}
+h5, h6 {
+border-bottom: 1px solid #ccc;
+font-size: 105%;
+}
+a {
+color: #0033dd;
+text-decoration: none;
+}
+a:hover {
+color: #6666ff; }
+a:visited {
+color: #800080; }
+a:visited:hover {
+color: #BB00BB; }
+a[href^="http:"] {
+text-decoration: underline; }
+a[href^="https:"] {
+text-decoration: underline; }
+
+code > span.kw { color: #555; font-weight: bold; } 
+code > span.dt { color: #902000; } 
+code > span.dv { color: #40a070; } 
+code > span.bn { color: #d14; } 
+code > span.fl { color: #d14; } 
+code > span.ch { color: #d14; } 
+code > span.st { color: #d14; } 
+code > span.co { color: #888888; font-style: italic; } 
+code > span.ot { color: #007020; } 
+code > span.al { color: #ff0000; font-weight: bold; } 
+code > span.fu { color: #900; font-weight: bold; } 
+code > span.er { color: #a61717; background-color: #e3d2d2; } 
+</style>
+
+
+
+
+</head>
+
+<body>
+
+
+
+
+<h1 class="title toc-ignore">AdmixPoly-vignette</h1>
+<h4 class="author">Simon Rio</h4>
+
+
+
+<p><strong>Table of Contents</strong></p>
+<ul>
+<li><a href="#simulate-admixed-population">Simulate admixed
+population</a></li>
+<li><a href="#unsupervised-global-admixture-inference">Unsupervised
+global admixture inference</a></li>
+<li><a href="#semi-supervised-global-admixture-inference">Semi-supervised
+global admixture inference</a></li>
+<li><a href="#local-admixture-inference">Local admixture
+inference</a></li>
+<li><a href="#import-genotyping-data">Import genotyping data</a></li>
+</ul>
+<div id="simulate-admixed-population" class="section level2">
+<h2>Simulate admixed population</h2>
+<p>First, an admixed dataset is simulated using the
+<code>SimulatePop</code> function, considering <code>N=50</code>
+individuals of ploidy <code>P=8</code>, <code>M=200</code> markers with
+<code>L=10</code> alleles distributed on <code>C=5</code> chromosomes,
+and <code>K=4</code> ancestral groups.</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a>DataSim <span class="ot">&lt;-</span> AdmixPoly<span class="sc">::</span><span class="fu">SimulatePop</span>(<span class="at">K=</span>3L, <span class="at">N=</span>50L, <span class="at">P=</span>8L, <span class="at">M=</span>200L, <span class="at">C=</span>2L, <span class="at">L=</span>10L, <span class="at">NbThreads =</span> <span class="dv">1</span>)</span></code></pre></div>
+<p>The resulting <code>DataSim</code> object includes:</p>
+<ol style="list-style-type: lower-roman">
+<li><code>Geno</code>: list of genotyping matrices over markers</li>
+</ol>
+<div class="sourceCode" id="cb2"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" tabindex="-1"></a><span class="fu">head</span>(DataSim<span class="sc">$</span>Geno[[<span class="dv">1</span>]])</span>
+<span id="cb2-2"><a href="#cb2-2" tabindex="-1"></a><span class="co">#&gt;      Allele1 Allele2 Allele3 Allele4 Allele5 Allele6 Allele7 Allele8 Allele9</span></span>
+<span id="cb2-3"><a href="#cb2-3" tabindex="-1"></a><span class="co">#&gt; Ind1       0       1       0       0       1       1       1       0       1</span></span>
+<span id="cb2-4"><a href="#cb2-4" tabindex="-1"></a><span class="co">#&gt; Ind2       0       2       3       0       1       0       1       0       0</span></span>
+<span id="cb2-5"><a href="#cb2-5" tabindex="-1"></a><span class="co">#&gt; Ind3       0       5       2       0       0       0       1       0       0</span></span>
+<span id="cb2-6"><a href="#cb2-6" tabindex="-1"></a><span class="co">#&gt; Ind4       0       1       2       2       0       0       1       2       0</span></span>
+<span id="cb2-7"><a href="#cb2-7" tabindex="-1"></a><span class="co">#&gt; Ind5       0       3       1       1       0       0       2       0       0</span></span>
+<span id="cb2-8"><a href="#cb2-8" tabindex="-1"></a><span class="co">#&gt; Ind6       0       1       1       1       1       2       1       1       0</span></span>
+<span id="cb2-9"><a href="#cb2-9" tabindex="-1"></a><span class="co">#&gt;      Allele10</span></span>
+<span id="cb2-10"><a href="#cb2-10" tabindex="-1"></a><span class="co">#&gt; Ind1        3</span></span>
+<span id="cb2-11"><a href="#cb2-11" tabindex="-1"></a><span class="co">#&gt; Ind2        1</span></span>
+<span id="cb2-12"><a href="#cb2-12" tabindex="-1"></a><span class="co">#&gt; Ind3        0</span></span>
+<span id="cb2-13"><a href="#cb2-13" tabindex="-1"></a><span class="co">#&gt; Ind4        0</span></span>
+<span id="cb2-14"><a href="#cb2-14" tabindex="-1"></a><span class="co">#&gt; Ind5        1</span></span>
+<span id="cb2-15"><a href="#cb2-15" tabindex="-1"></a><span class="co">#&gt; Ind6        0</span></span></code></pre></div>
+<ol start="2" style="list-style-type: lower-roman">
+<li><code>Prop</code>: matrix of admixture proportions</li>
+</ol>
+<div class="sourceCode" id="cb3"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb3-1"><a href="#cb3-1" tabindex="-1"></a><span class="fu">head</span>(DataSim<span class="sc">$</span>Prop)</span>
+<span id="cb3-2"><a href="#cb3-2" tabindex="-1"></a><span class="co">#&gt;            K1       K2       K3</span></span>
+<span id="cb3-3"><a href="#cb3-3" tabindex="-1"></a><span class="co">#&gt; Ind1 0.120000 0.358125 0.521875</span></span>
+<span id="cb3-4"><a href="#cb3-4" tabindex="-1"></a><span class="co">#&gt; Ind2 0.511250 0.386250 0.102500</span></span>
+<span id="cb3-5"><a href="#cb3-5" tabindex="-1"></a><span class="co">#&gt; Ind3 0.826875 0.000000 0.173125</span></span>
+<span id="cb3-6"><a href="#cb3-6" tabindex="-1"></a><span class="co">#&gt; Ind4 0.532500 0.467500 0.000000</span></span>
+<span id="cb3-7"><a href="#cb3-7" tabindex="-1"></a><span class="co">#&gt; Ind5 0.802500 0.000000 0.197500</span></span>
+<span id="cb3-8"><a href="#cb3-8" tabindex="-1"></a><span class="co">#&gt; Ind6 0.288125 0.242500 0.469375</span></span></code></pre></div>
+<ol start="3" style="list-style-type: lower-roman">
+<li><code>Freq</code>: list of matrices of allele frequencies in
+ancestral groups</li>
+</ol>
+<div class="sourceCode" id="cb4"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb4-1"><a href="#cb4-1" tabindex="-1"></a>DataSim<span class="sc">$</span>Freq[[<span class="dv">1</span>]]</span>
+<span id="cb4-2"><a href="#cb4-2" tabindex="-1"></a><span class="co">#&gt;       Allele1      Allele2   Allele3    Allele4    Allele5    Allele6   Allele7</span></span>
+<span id="cb4-3"><a href="#cb4-3" tabindex="-1"></a><span class="co">#&gt; K1 0.02999937 0.3216599409 0.2827303 0.06252135 0.04569980 0.01259175 0.1560145</span></span>
+<span id="cb4-4"><a href="#cb4-4" tabindex="-1"></a><span class="co">#&gt; K2 0.06062462 0.0007481235 0.3483231 0.01478613 0.04326888 0.04442491 0.1591765</span></span>
+<span id="cb4-5"><a href="#cb4-5" tabindex="-1"></a><span class="co">#&gt; K3 0.00337067 0.0736675715 0.3034438 0.06786697 0.17255898 0.11904414 0.1678521</span></span>
+<span id="cb4-6"><a href="#cb4-6" tabindex="-1"></a><span class="co">#&gt;       Allele8     Allele9   Allele10</span></span>
+<span id="cb4-7"><a href="#cb4-7" tabindex="-1"></a><span class="co">#&gt; K1 0.01215938 0.019408693 0.05721497</span></span>
+<span id="cb4-8"><a href="#cb4-8" tabindex="-1"></a><span class="co">#&gt; K2 0.19739411 0.001450772 0.12980285</span></span>
+<span id="cb4-9"><a href="#cb4-9" tabindex="-1"></a><span class="co">#&gt; K3 0.03792193 0.036377344 0.01789647</span></span></code></pre></div>
+<ol start="4" style="list-style-type: lower-roman">
+<li><code>GeneticMap</code>: genetic map dataframe</li>
+</ol>
+<div class="sourceCode" id="cb5"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb5-1"><a href="#cb5-1" tabindex="-1"></a><span class="fu">head</span>(DataSim<span class="sc">$</span>GeneticMap)</span>
+<span id="cb5-2"><a href="#cb5-2" tabindex="-1"></a><span class="co">#&gt;    Marker Chromosome Distance</span></span>
+<span id="cb5-3"><a href="#cb5-3" tabindex="-1"></a><span class="co">#&gt; 1 Marker1       Chr1 0.000000</span></span>
+<span id="cb5-4"><a href="#cb5-4" tabindex="-1"></a><span class="co">#&gt; 2 Marker2       Chr1 1.010101</span></span>
+<span id="cb5-5"><a href="#cb5-5" tabindex="-1"></a><span class="co">#&gt; 3 Marker3       Chr1 2.020202</span></span>
+<span id="cb5-6"><a href="#cb5-6" tabindex="-1"></a><span class="co">#&gt; 4 Marker4       Chr1 3.030303</span></span>
+<span id="cb5-7"><a href="#cb5-7" tabindex="-1"></a><span class="co">#&gt; 5 Marker5       Chr1 4.040404</span></span>
+<span id="cb5-8"><a href="#cb5-8" tabindex="-1"></a><span class="co">#&gt; 6 Marker6       Chr1 5.050505</span></span></code></pre></div>
+</div>
+<div id="unsupervised-global-admixture-inference" class="section level2">
+<h2>Unsupervised global admixture inference</h2>
+<p>From simulated data, admixture proportions can be estimated using the
+<code>AdmixGlobal</code> function:</p>
+<div class="sourceCode" id="cb6"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb6-1"><a href="#cb6-1" tabindex="-1"></a>ResGlobalAdmix <span class="ot">&lt;-</span> AdmixPoly<span class="sc">::</span><span class="fu">AdmixGlobal</span>(<span class="at">Geno=</span>DataSim<span class="sc">$</span>Geno, <span class="at">K=</span>3L, <span class="at">MaxIter=</span><span class="dv">100</span>, <span class="at">Verbose=</span>F, <span class="at">NbThreads =</span> <span class="dv">1</span>)</span></code></pre></div>
+<p>The estimated admixture proportions are available from:</p>
+<div class="sourceCode" id="cb7"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb7-1"><a href="#cb7-1" tabindex="-1"></a><span class="fu">head</span>(ResGlobalAdmix<span class="sc">$</span>Prop)</span>
+<span id="cb7-2"><a href="#cb7-2" tabindex="-1"></a><span class="co">#&gt;              K1           K2           K3</span></span>
+<span id="cb7-3"><a href="#cb7-3" tabindex="-1"></a><span class="co">#&gt; Ind1 0.07282037 0.5866318131 3.405478e-01</span></span>
+<span id="cb7-4"><a href="#cb7-4" tabindex="-1"></a><span class="co">#&gt; Ind2 0.54379083 0.0285240072 4.276852e-01</span></span>
+<span id="cb7-5"><a href="#cb7-5" tabindex="-1"></a><span class="co">#&gt; Ind3 0.99986987 0.0001291292 1.000000e-06</span></span>
+<span id="cb7-6"><a href="#cb7-6" tabindex="-1"></a><span class="co">#&gt; Ind4 0.52300965 0.0000010000 4.769894e-01</span></span>
+<span id="cb7-7"><a href="#cb7-7" tabindex="-1"></a><span class="co">#&gt; Ind5 0.89501427 0.1049773323 8.402404e-06</span></span>
+<span id="cb7-8"><a href="#cb7-8" tabindex="-1"></a><span class="co">#&gt; Ind6 0.30286023 0.4752940257 2.218457e-01</span></span></code></pre></div>
+<p>They can be represented using the <a href="https://github.com/tidyverse/ggplot2">ggplot2</a>-based
+<code>GlobalPlot</code> function:</p>
+<div class="sourceCode" id="cb8"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb8-1"><a href="#cb8-1" tabindex="-1"></a>AdmixPoly<span class="sc">::</span><span class="fu">GlobalPlot</span>(ResGlobalAdmix<span class="sc">$</span>Prop)</span></code></pre></div>
+<p><img src="data:image/png;base64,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" /><!-- --></p>
+<p>Estimated proportions are very close to simulated ones (up to an
+arbitrary labeling of groups), as indicated by the root mean square
+error (RMSE):</p>
+<div class="sourceCode" id="cb9"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb9-1"><a href="#cb9-1" tabindex="-1"></a>group_corresp <span class="ot">&lt;-</span> <span class="fu">apply</span>(<span class="fu">cor</span>(DataSim<span class="sc">$</span>Prop, ResGlobalAdmix<span class="sc">$</span>Prop), <span class="dv">2</span>, which.max)</span>
+<span id="cb9-2"><a href="#cb9-2" tabindex="-1"></a><span class="fu">sqrt</span>(<span class="fu">mean</span>((DataSim<span class="sc">$</span>Prop<span class="sc">-</span>ResGlobalAdmix<span class="sc">$</span>Prop[,group_corresp])<span class="sc">^</span><span class="dv">2</span>))</span>
+<span id="cb9-3"><a href="#cb9-3" tabindex="-1"></a><span class="co">#&gt; [1] 0.05411083</span></span></code></pre></div>
+<p>Estimated allele frequencies are available from:</p>
+<div class="sourceCode" id="cb10"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb10-1"><a href="#cb10-1" tabindex="-1"></a>ResGlobalAdmix<span class="sc">$</span>Freq[[<span class="dv">1</span>]]</span>
+<span id="cb10-2"><a href="#cb10-2" tabindex="-1"></a><span class="co">#&gt;       Allele1    Allele2   Allele3    Allele4   Allele5   Allele6   Allele7</span></span>
+<span id="cb10-3"><a href="#cb10-3" tabindex="-1"></a><span class="co">#&gt; K1 0.02606307 0.27612436 0.2928982 0.08291088 0.0966980 0.0000010 0.1683648</span></span>
+<span id="cb10-4"><a href="#cb10-4" tabindex="-1"></a><span class="co">#&gt; K2 0.00000100 0.09006483 0.1418759 0.08626547 0.1543653 0.1179365 0.2086484</span></span>
+<span id="cb10-5"><a href="#cb10-5" tabindex="-1"></a><span class="co">#&gt; K3 0.10961349 0.00000100 0.3478162 0.00000100 0.0000010 0.0866857 0.1102827</span></span>
+<span id="cb10-6"><a href="#cb10-6" tabindex="-1"></a><span class="co">#&gt;       Allele8    Allele9   Allele10</span></span>
+<span id="cb10-7"><a href="#cb10-7" tabindex="-1"></a><span class="co">#&gt; K1 0.00000100 0.00000100 0.05693766</span></span>
+<span id="cb10-8"><a href="#cb10-8" tabindex="-1"></a><span class="co">#&gt; K2 0.09163336 0.04238131 0.06682790</span></span>
+<span id="cb10-9"><a href="#cb10-9" tabindex="-1"></a><span class="co">#&gt; K3 0.17349010 0.00000100 0.17210782</span></span></code></pre></div>
+<p>The convergence can be checked from the log-likelihood:</p>
+<div class="sourceCode" id="cb11"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb11-1"><a href="#cb11-1" tabindex="-1"></a><span class="fu">plot</span>(ResGlobalAdmix<span class="sc">$</span>LogLik, <span class="at">xlab=</span><span class="st">&quot;Iterations&quot;</span>, <span class="at">ylab=</span><span class="st">&quot;LogLik&quot;</span>, <span class="at">type=</span><span class="st">&quot;o&quot;</span>)</span></code></pre></div>
+<p><img src="data:image/png;base64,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" /><!-- --></p>
+</div>
+<div id="semi-supervised-global-admixture-inference" class="section level2">
+<h2>Semi-supervised global admixture inference</h2>
+<p>Let us consider a second admixed population from the same ancestral
+groups with a higher admixture level by specifying a higher ‘AlphaProp’
+value.</p>
+<div class="sourceCode" id="cb12"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb12-1"><a href="#cb12-1" tabindex="-1"></a>DataSim2 <span class="ot">&lt;-</span> AdmixPoly<span class="sc">::</span><span class="fu">SimulatePop</span>(<span class="at">K=</span>3L, <span class="at">N=</span>50L, <span class="at">P=</span>8L, <span class="at">M=</span>200L, <span class="at">C=</span>2L, <span class="at">L=</span>10L,</span>
+<span id="cb12-2"><a href="#cb12-2" tabindex="-1"></a>                                   <span class="at">AlphaProp=</span><span class="dv">10</span>, <span class="at">Freq=</span>DataSim<span class="sc">$</span>Freq, <span class="at">NbThreads =</span> <span class="dv">1</span>)</span></code></pre></div>
+<p>The higher admixture level can be illustrated using a barplot of
+simulated amdixture proportions.</p>
+<div class="sourceCode" id="cb13"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb13-1"><a href="#cb13-1" tabindex="-1"></a>AdmixPoly<span class="sc">::</span><span class="fu">GlobalPlot</span>(DataSim2<span class="sc">$</span>Prop)</span></code></pre></div>
+<p><img src="data:image/png;base64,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" /><!-- --></p>
+<p>In this case, it can be beneficial to initialize the algorithm with
+ancestral allele frequencies estimated using the first population
+‘FreqInit=ResGlobalAdmix$Freq’ and only update admixture proportions
+‘ParamToUpdate=“Prop”’.</p>
+<div class="sourceCode" id="cb14"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb14-1"><a href="#cb14-1" tabindex="-1"></a>ResGlobalAdmix2 <span class="ot">&lt;-</span> AdmixPoly<span class="sc">::</span><span class="fu">AdmixGlobal</span>(<span class="at">Geno=</span>DataSim2<span class="sc">$</span>Geno, <span class="at">K=</span>3L, <span class="at">MaxIter=</span><span class="dv">100</span>, <span class="at">Verbose=</span>F, </span>
+<span id="cb14-2"><a href="#cb14-2" tabindex="-1"></a>                                          <span class="at">FreqInit=</span>ResGlobalAdmix<span class="sc">$</span>Freq, <span class="at">ParamToUpdate=</span><span class="st">&quot;Prop&quot;</span>,</span>
+<span id="cb14-3"><a href="#cb14-3" tabindex="-1"></a>                                          <span class="at">NbThreads=</span><span class="dv">1</span>)</span></code></pre></div>
+<p>Again, estimated proportions are very close to simulated ones, as
+indicated by the RMSE:</p>
+<div class="sourceCode" id="cb15"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb15-1"><a href="#cb15-1" tabindex="-1"></a><span class="fu">sqrt</span>(<span class="fu">mean</span>((DataSim2<span class="sc">$</span>Prop<span class="sc">-</span>ResGlobalAdmix2<span class="sc">$</span>Prop[,group_corresp])<span class="sc">^</span><span class="dv">2</span>))</span>
+<span id="cb15-2"><a href="#cb15-2" tabindex="-1"></a><span class="co">#&gt; [1] 0.04976261</span></span></code></pre></div>
+</div>
+<div id="local-admixture-inference" class="section level2">
+<h2>Local admixture inference</h2>
+<p>Based on global admixture results, local admixture can be estimated
+for a given individual using the <code>AdmixLocal</code> function:</p>
+<div class="sourceCode" id="cb16"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb16-1"><a href="#cb16-1" tabindex="-1"></a>Ind <span class="ot">&lt;-</span> <span class="st">&quot;Ind1&quot;</span></span>
+<span id="cb16-2"><a href="#cb16-2" tabindex="-1"></a>ResLocalAdmix <span class="ot">&lt;-</span> AdmixPoly<span class="sc">::</span><span class="fu">AdmixLocal</span>(<span class="at">Geno=</span>DataSim<span class="sc">$</span>Geno, <span class="at">ResAdmixGlobal=</span>ResGlobalAdmix,</span>
+<span id="cb16-3"><a href="#cb16-3" tabindex="-1"></a>                                       <span class="at">GeneticMap=</span>DataSim<span class="sc">$</span>GeneticMap, <span class="at">Ind=</span>Ind, <span class="at">P =</span> 8L,</span>
+<span id="cb16-4"><a href="#cb16-4" tabindex="-1"></a>                                       <span class="at">SmoothParam=</span><span class="dv">1</span>, <span class="at">Verbose=</span>F, <span class="at">NbThreads =</span> <span class="dv">1</span>)</span></code></pre></div>
+<p>Local ancestry dosages based on posterior probabilities are available
+from:</p>
+<div class="sourceCode" id="cb17"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb17-1"><a href="#cb17-1" tabindex="-1"></a><span class="fu">head</span>(ResLocalAdmix<span class="sc">$</span>Posterior<span class="sc">$</span>Chr1)</span>
+<span id="cb17-2"><a href="#cb17-2" tabindex="-1"></a><span class="co">#&gt;                 K1       K2       K3</span></span>
+<span id="cb17-3"><a href="#cb17-3" tabindex="-1"></a><span class="co">#&gt; Marker1 0.02703237 5.294020 2.678948</span></span>
+<span id="cb17-4"><a href="#cb17-4" tabindex="-1"></a><span class="co">#&gt; Marker2 0.02187958 5.289784 2.688336</span></span>
+<span id="cb17-5"><a href="#cb17-5" tabindex="-1"></a><span class="co">#&gt; Marker3 0.01811682 5.259741 2.722142</span></span>
+<span id="cb17-6"><a href="#cb17-6" tabindex="-1"></a><span class="co">#&gt; Marker4 0.01743961 5.202371 2.780189</span></span>
+<span id="cb17-7"><a href="#cb17-7" tabindex="-1"></a><span class="co">#&gt; Marker5 0.01576887 5.137736 2.846495</span></span>
+<span id="cb17-8"><a href="#cb17-8" tabindex="-1"></a><span class="co">#&gt; Marker6 0.01484104 5.129085 2.856074</span></span></code></pre></div>
+<p>Alternatively, local ancestry dosages based on the Viterbi algorithm
+are available from:</p>
+<div class="sourceCode" id="cb18"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb18-1"><a href="#cb18-1" tabindex="-1"></a><span class="fu">head</span>(ResLocalAdmix<span class="sc">$</span>Viterbi<span class="sc">$</span>Chr1)</span>
+<span id="cb18-2"><a href="#cb18-2" tabindex="-1"></a><span class="co">#&gt;         K1 K2 K3</span></span>
+<span id="cb18-3"><a href="#cb18-3" tabindex="-1"></a><span class="co">#&gt; Marker1  0  5  3</span></span>
+<span id="cb18-4"><a href="#cb18-4" tabindex="-1"></a><span class="co">#&gt; Marker2  0  5  3</span></span>
+<span id="cb18-5"><a href="#cb18-5" tabindex="-1"></a><span class="co">#&gt; Marker3  0  5  3</span></span>
+<span id="cb18-6"><a href="#cb18-6" tabindex="-1"></a><span class="co">#&gt; Marker4  0  5  3</span></span>
+<span id="cb18-7"><a href="#cb18-7" tabindex="-1"></a><span class="co">#&gt; Marker5  0  5  3</span></span>
+<span id="cb18-8"><a href="#cb18-8" tabindex="-1"></a><span class="co">#&gt; Marker6  0  5  3</span></span></code></pre></div>
+<p>The RMSE of estimated local ancestry proportions (ancestry dosages
+divided by the ploidy) is:</p>
+<div class="sourceCode" id="cb19"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb19-1"><a href="#cb19-1" tabindex="-1"></a><span class="fu">sqrt</span>(<span class="fu">mean</span>((DataSim<span class="sc">$</span>Ancestry[[Ind]]<span class="sc">$</span>Chr1<span class="sc">/</span><span class="dv">8</span><span class="sc">-</span>ResLocalAdmix<span class="sc">$</span>Posterior<span class="sc">$</span>Chr1[,group_corresp]<span class="sc">/</span><span class="dv">8</span>)<span class="sc">^</span><span class="dv">2</span>))</span>
+<span id="cb19-2"><a href="#cb19-2" tabindex="-1"></a><span class="co">#&gt; [1] 0.07136965</span></span>
+<span id="cb19-3"><a href="#cb19-3" tabindex="-1"></a><span class="fu">sqrt</span>(<span class="fu">mean</span>((DataSim<span class="sc">$</span>Ancestry[[Ind]]<span class="sc">$</span>Chr1<span class="sc">/</span><span class="dv">8</span><span class="sc">-</span>ResLocalAdmix<span class="sc">$</span>Viterbi<span class="sc">$</span>Chr1[,group_corresp]<span class="sc">/</span><span class="dv">8</span>)<span class="sc">^</span><span class="dv">2</span>))</span>
+<span id="cb19-4"><a href="#cb19-4" tabindex="-1"></a><span class="co">#&gt; [1] 0.07971303</span></span></code></pre></div>
+<p>Local ancestry dosages can be represented using the <a href="https://github.com/tidyverse/ggplot2">ggplot2</a>-based
+<code>LocalPlot</code> function:</p>
+<div class="sourceCode" id="cb20"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb20-1"><a href="#cb20-1" tabindex="-1"></a>AdmixPoly<span class="sc">::</span><span class="fu">LocalPlot</span>(<span class="at">Ancestry =</span> ResLocalAdmix<span class="sc">$</span>Posterior, <span class="at">GeneticMap=</span>DataSim<span class="sc">$</span>GeneticMap)</span></code></pre></div>
+<p><img src="data:image/png;base64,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" /><!-- --></p>
+<p>Local admixture inference over the five first individuals can be run
+using:</p>
+<div class="sourceCode" id="cb21"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb21-1"><a href="#cb21-1" tabindex="-1"></a>ResLocalAdmix_list <span class="ot">&lt;-</span> <span class="fu">lapply</span>(<span class="fu">paste0</span>(<span class="st">&quot;Ind&quot;</span>,<span class="dv">1</span><span class="sc">:</span><span class="dv">5</span>),<span class="cf">function</span>(i){</span>
+<span id="cb21-2"><a href="#cb21-2" tabindex="-1"></a>  res_i <span class="ot">&lt;-</span> AdmixPoly<span class="sc">::</span><span class="fu">AdmixLocal</span>(<span class="at">Geno=</span>DataSim<span class="sc">$</span>Geno, <span class="at">ResAdmixGlobal=</span>ResGlobalAdmix,</span>
+<span id="cb21-3"><a href="#cb21-3" tabindex="-1"></a>                               <span class="at">GeneticMap=</span>DataSim<span class="sc">$</span>GeneticMap, <span class="at">Ind=</span>i, <span class="at">P=</span>8L,</span>
+<span id="cb21-4"><a href="#cb21-4" tabindex="-1"></a>                               <span class="at">SmoothParam=</span><span class="dv">1</span>, <span class="at">Verbose=</span>F, <span class="at">NbThreads=</span><span class="dv">1</span>)</span>
+<span id="cb21-5"><a href="#cb21-5" tabindex="-1"></a>  <span class="fu">return</span>(res_i)</span>
+<span id="cb21-6"><a href="#cb21-6" tabindex="-1"></a>})</span></code></pre></div>
+<p>When computing time is large, each individual can be run in parallel
+on a high-performance computing cluster.</p>
+</div>
+<div id="import-genotyping-data" class="section level2">
+<h2>Import genotyping data</h2>
+<p>Genotyping data formatted as a variant call format (VCF) can be
+imported as:</p>
+<div class="sourceCode" id="cb22"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb22-1"><a href="#cb22-1" tabindex="-1"></a>vcf_path <span class="ot">&lt;-</span> <span class="fu">system.file</span>(<span class="st">&quot;extdata&quot;</span>, <span class="st">&quot;Test.vcf&quot;</span>, <span class="at">package=</span><span class="st">&quot;AdmixPoly&quot;</span>)</span>
+<span id="cb22-2"><a href="#cb22-2" tabindex="-1"></a>DataVCF <span class="ot">&lt;-</span> AdmixPoly<span class="sc">::</span><span class="fu">ReadVCF</span>(<span class="at">File=</span>vcf_path, <span class="at">NbThreads=</span><span class="dv">1</span>)</span></code></pre></div>
+<p>The resulting <code>DataVCF</code> object includes:</p>
+<ol style="list-style-type: lower-roman">
+<li><code>MarkerInfo</code>: first eight columns of the VCF</li>
+</ol>
+<div class="sourceCode" id="cb23"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb23-1"><a href="#cb23-1" tabindex="-1"></a><span class="fu">head</span>(DataVCF<span class="sc">$</span>MarkerInfo)</span>
+<span id="cb23-2"><a href="#cb23-2" tabindex="-1"></a><span class="co">#&gt; # A tibble: 6 × 9</span></span>
+<span id="cb23-3"><a href="#cb23-3" tabindex="-1"></a><span class="co">#&gt;   MARKER        CHROM      POS ID    REF   ALT   QUAL  FILTER INFO </span></span>
+<span id="cb23-4"><a href="#cb23-4" tabindex="-1"></a><span class="co">#&gt;   &lt;chr&gt;         &lt;chr&gt;    &lt;int&gt; &lt;chr&gt; &lt;chr&gt; &lt;chr&gt; &lt;chr&gt; &lt;chr&gt;  &lt;chr&gt;</span></span>
+<span id="cb23-5"><a href="#cb23-5" tabindex="-1"></a><span class="co">#&gt; 1 Chr1_15892318 Chr1  15892318 .     A     T     .     .      .    </span></span>
+<span id="cb23-6"><a href="#cb23-6" tabindex="-1"></a><span class="co">#&gt; 2 Chr1_31209423 Chr1  31209423 .     T     C     .     .      .    </span></span>
+<span id="cb23-7"><a href="#cb23-7" tabindex="-1"></a><span class="co">#&gt; 3 Chr1_39962954 Chr1  39962954 .     C     G     .     .      .    </span></span>
+<span id="cb23-8"><a href="#cb23-8" tabindex="-1"></a><span class="co">#&gt; 4 Chr1_40515463 Chr1  40515463 .     G     A     .     .      .    </span></span>
+<span id="cb23-9"><a href="#cb23-9" tabindex="-1"></a><span class="co">#&gt; 5 Chr1_44904209 Chr1  44904209 .     A     T     .     .      .    </span></span>
+<span id="cb23-10"><a href="#cb23-10" tabindex="-1"></a><span class="co">#&gt; 6 Chr1_47542399 Chr1  47542399 .     T     C     .     .      .</span></span></code></pre></div>
+<ol start="2" style="list-style-type: lower-roman">
+<li><code>Geno</code>: list of genotyping matrices</li>
+</ol>
+<div class="sourceCode" id="cb24"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb24-1"><a href="#cb24-1" tabindex="-1"></a><span class="fu">head</span>(DataVCF<span class="sc">$</span>Geno[[<span class="dv">1</span>]])</span>
+<span id="cb24-2"><a href="#cb24-2" tabindex="-1"></a><span class="co">#&gt;      A T</span></span>
+<span id="cb24-3"><a href="#cb24-3" tabindex="-1"></a><span class="co">#&gt; IND1 4 4</span></span>
+<span id="cb24-4"><a href="#cb24-4" tabindex="-1"></a><span class="co">#&gt; IND2 5 3</span></span>
+<span id="cb24-5"><a href="#cb24-5" tabindex="-1"></a><span class="co">#&gt; IND3 1 7</span></span>
+<span id="cb24-6"><a href="#cb24-6" tabindex="-1"></a><span class="co">#&gt; IND4 4 4</span></span>
+<span id="cb24-7"><a href="#cb24-7" tabindex="-1"></a><span class="co">#&gt; IND5 0 8</span></span>
+<span id="cb24-8"><a href="#cb24-8" tabindex="-1"></a><span class="co">#&gt; IND6 4 4</span></span></code></pre></div>
+<ol start="3" style="list-style-type: lower-roman">
+<li><code>GeneticMap</code>: genetic map dataframe in which physical
+between first and last marker of each chromosome are scaled to 100
+cM</li>
+</ol>
+<div class="sourceCode" id="cb25"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb25-1"><a href="#cb25-1" tabindex="-1"></a><span class="fu">head</span>(DataVCF<span class="sc">$</span>GeneticMap)</span>
+<span id="cb25-2"><a href="#cb25-2" tabindex="-1"></a><span class="co">#&gt; # A tibble: 6 × 3</span></span>
+<span id="cb25-3"><a href="#cb25-3" tabindex="-1"></a><span class="co">#&gt;   Chromosome Marker        Distance</span></span>
+<span id="cb25-4"><a href="#cb25-4" tabindex="-1"></a><span class="co">#&gt;   &lt;chr&gt;      &lt;chr&gt;            &lt;dbl&gt;</span></span>
+<span id="cb25-5"><a href="#cb25-5" tabindex="-1"></a><span class="co">#&gt; 1 Chr1       Chr1_15892318      0  </span></span>
+<span id="cb25-6"><a href="#cb25-6" tabindex="-1"></a><span class="co">#&gt; 2 Chr1       Chr1_31209423     20.4</span></span>
+<span id="cb25-7"><a href="#cb25-7" tabindex="-1"></a><span class="co">#&gt; 3 Chr1       Chr1_39962954     32.1</span></span>
+<span id="cb25-8"><a href="#cb25-8" tabindex="-1"></a><span class="co">#&gt; 4 Chr1       Chr1_40515463     32.9</span></span>
+<span id="cb25-9"><a href="#cb25-9" tabindex="-1"></a><span class="co">#&gt; 5 Chr1       Chr1_44904209     38.7</span></span>
+<span id="cb25-10"><a href="#cb25-10" tabindex="-1"></a><span class="co">#&gt; 6 Chr1       Chr1_47542399     42.2</span></span></code></pre></div>
+<p>Instead of estimated dosages, read depth ratios can be imported by
+specifying the allele read depths field of the FORMAT column:</p>
+<div class="sourceCode" id="cb26"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb26-1"><a href="#cb26-1" tabindex="-1"></a>DataVCF2 <span class="ot">&lt;-</span> AdmixPoly<span class="sc">::</span><span class="fu">ReadVCF</span>(<span class="at">File =</span> vcf_path,<span class="at">AlleleDepthField =</span> <span class="st">&quot;AD&quot;</span>,<span class="at">NbThreads =</span> <span class="dv">1</span>)</span></code></pre></div>
+<div class="sourceCode" id="cb27"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb27-1"><a href="#cb27-1" tabindex="-1"></a><span class="fu">head</span>(DataVCF2<span class="sc">$</span>Geno[[<span class="dv">1</span>]])</span>
+<span id="cb27-2"><a href="#cb27-2" tabindex="-1"></a><span class="co">#&gt;               A         T</span></span>
+<span id="cb27-3"><a href="#cb27-3" tabindex="-1"></a><span class="co">#&gt; IND1 0.41935484 0.5806452</span></span>
+<span id="cb27-4"><a href="#cb27-4" tabindex="-1"></a><span class="co">#&gt; IND2 0.50000000 0.5000000</span></span>
+<span id="cb27-5"><a href="#cb27-5" tabindex="-1"></a><span class="co">#&gt; IND3 0.08108108 0.9189189</span></span>
+<span id="cb27-6"><a href="#cb27-6" tabindex="-1"></a><span class="co">#&gt; IND4 0.68181818 0.3181818</span></span>
+<span id="cb27-7"><a href="#cb27-7" tabindex="-1"></a><span class="co">#&gt; IND5 0.03125000 0.9687500</span></span>
+<span id="cb27-8"><a href="#cb27-8" tabindex="-1"></a><span class="co">#&gt; IND6 0.53125000 0.4687500</span></span></code></pre></div>
+<p>Please note that read depth ratios are not scaled to the ploidy
+level, which must then be informed in the inference functions.</p>
+<p>Another function can be used to read the haplotype presence-absence
+(HPA) format obtained from <a href="https://gitlab.cirad.fr/agap/seg/haplocharmer">HaploCharmer</a>:</p>
+<div class="sourceCode" id="cb28"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb28-1"><a href="#cb28-1" tabindex="-1"></a>hpa_path <span class="ot">&lt;-</span> <span class="fu">system.file</span>(<span class="st">&quot;extdata&quot;</span>, <span class="st">&quot;Test.hpa&quot;</span>, <span class="at">package=</span><span class="st">&quot;AdmixPoly&quot;</span>)</span>
+<span id="cb28-2"><a href="#cb28-2" tabindex="-1"></a>DataHPA <span class="ot">&lt;-</span> AdmixPoly<span class="sc">::</span><span class="fu">ReadHPA</span>(<span class="at">File=</span>hpa_path, <span class="at">NbThreads=</span><span class="dv">1</span>)</span></code></pre></div>
+<div class="sourceCode" id="cb29"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb29-1"><a href="#cb29-1" tabindex="-1"></a><span class="fu">head</span>(DataHPA<span class="sc">$</span>Geno[[<span class="dv">1</span>]])</span>
+<span id="cb29-2"><a href="#cb29-2" tabindex="-1"></a><span class="co">#&gt;            hap1      hap2      hap3</span></span>
+<span id="cb29-3"><a href="#cb29-3" tabindex="-1"></a><span class="co">#&gt; IND1 0.54545455 0.1818182 0.2727273</span></span>
+<span id="cb29-4"><a href="#cb29-4" tabindex="-1"></a><span class="co">#&gt; IND2 0.48888889 0.2444444 0.2666667</span></span>
+<span id="cb29-5"><a href="#cb29-5" tabindex="-1"></a><span class="co">#&gt; IND3 0.08823529 0.6764706 0.2352941</span></span>
+<span id="cb29-6"><a href="#cb29-6" tabindex="-1"></a><span class="co">#&gt; IND4 0.08108108 0.4054054 0.5135135</span></span>
+<span id="cb29-7"><a href="#cb29-7" tabindex="-1"></a><span class="co">#&gt; IND5 0.00000000 0.3684211 0.6315789</span></span>
+<span id="cb29-8"><a href="#cb29-8" tabindex="-1"></a><span class="co">#&gt; IND6 0.45454545 0.1818182 0.3636364</span></span></code></pre></div>
+</div>
+
+
+
+<!-- code folding -->
+
+
+<!-- dynamically load mathjax for compatibility with self-contained -->
+<script>
+  (function () {
+    var script = document.createElement("script");
+    script.type = "text/javascript";
+    script.src  = "https://mathjax.rstudio.com/latest/MathJax.js?config=TeX-AMS-MML_HTMLorMML";
+    document.getElementsByTagName("head")[0].appendChild(script);
+  })();
+</script>
+
+</body>
+</html>
