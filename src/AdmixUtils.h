@@ -19,11 +19,17 @@ using namespace Rcpp;
  //' Number of elements in the NumericVector
  //' @return memory address
 inline double* getNumVecAddr(const List& l, int i, int* nelem = NULL){
- NumericVector v = l[i];
- if(nelem!=NULL) *nelem = v.length();
- return(&(v[0]));
+  // 1. Extract the underlying element as a generic SEXP 
+  SEXP s = l[i];
+  // 2. Fetch the length safely using native R-internals macros
+  if(nelem != NULL) {
+    *nelem = static_cast<int>(Rf_xlength(s));
+  }
+  // 3. Return the direct, permanent memory address of the real R vector data buffer
+  return REAL(s);
 }
 
+ 
  //' Function returning the memory address of a matrix within a Rcpp::List
  //'
  //' @param l1
@@ -34,10 +40,16 @@ inline double* getNumVecAddr(const List& l, int i, int* nelem = NULL){
  //' the number of matrix columns
  //' @return memory address
 inline double* getNumMatrixAddr(const List& l, int i, int* ncol = NULL){
- NumericMatrix m = l[i];
- if(ncol!=NULL) *ncol = m.ncol();
- return(&(m[0]));
+  // 1. Extract the matrix element as a raw R SEXP pointer
+  SEXP s = l[i];
+  // 2. Fetch the number of columns safely using R's internal API
+  if(ncol != NULL) {
+    *ncol = static_cast<int>(Rf_ncols(s));
+  }
+  // 3. Return the persistent raw memory address of the matrix data buffer
+  return REAL(s);
 }
+
 
  //' Function finding the positions of a target string in a std::vector<std::string>
  //'
@@ -85,14 +97,6 @@ inline std::vector<std::string> StringSplit(const std::string& x, const std::str
     result.push_back(x.substr(prev_pos));
   }
   return result;
-  // Old version
-  // std::stringstream ss(x);
-  // std::string item;
-  // // Split by pattern
-  // while (std::getline(ss, item, pattern[0])) {
-  //   result.push_back(item);
-  // }
-  // return result;
 }
 
 
@@ -129,21 +133,25 @@ inline std::vector<std::string> UniqueString(const std::vector<std::string>& x) 
  //' @param ids
  //' position of each element of v in v_unique
  //' @return std::vector<std::vector<int>> with unique elements
-inline std::vector<std::vector<a_uint>> UniqueIntList(const std::vector<std::vector<a_uint>>& v,
-                                                   std::vector<a_uint> & ids) {
- // Initial quantities
- std::vector<std::vector<a_uint>> v_unique;
- v_unique.reserve(v.size());
- size_t i = 0;
- //Loop through list elements
- for(const auto& v_i : v){
-   auto it = std::find(v_unique.begin(), v_unique.end(), v_i);
-   if( it == v_unique.end()) v_unique.push_back(v_i);
-   a_uint id = it - v_unique.begin();
-   ids[i] = id; i++;
+ inline std::vector<std::vector<a_uint>> UniqueIntList(const std::vector<std::vector<a_uint>>& v,
+                                                       std::vector<a_uint>& ids) {
+   // Initial quantities
+   std::vector<std::vector<a_uint>> v_unique;
+   v_unique.reserve(v.size());
+   std::map<std::vector<a_uint>, a_uint> unique_map;
+   size_t n_elements = v.size();
+   // Loop through vector elements
+   for (size_t i = 0; i < n_elements; ++i) {
+     const auto& v_i = v[i];
+     auto [iterator, inserted] = unique_map.try_emplace(v_i, static_cast<a_uint>(v_unique.size()));
+     if (inserted) {
+       v_unique.push_back(v_i);
+     }
+     ids[i] = iterator->second;
+   }
+   v_unique.shrink_to_fit();
+   return v_unique;
  }
- return v_unique;
-}
 
 
  //' Function computing the Binomial coefficient
@@ -152,8 +160,13 @@ inline std::vector<std::vector<a_uint>> UniqueIntList(const std::vector<std::vec
  //' @param k
  //' @return Binomial coefficient
 inline a_uint BinomialCoefficient(const a_uint n, const a_uint k) {
+  // Optimization: C(n, k) == C(n, n - k). Use the smaller k to minimize loop steps.
+  a_uint real_k = k;
+  if (real_k > n) return 0;
+  if (real_k > n / 2) real_k = n - real_k;
+  if (real_k == 0) return 1;
   a_uint res = 1;
-  for (a_uint i = 1; i <= k; ++i) res = res*(n - i + 1)/i;
+  for (a_uint i = 1; i <= real_k; ++i) res = (res * (n - i + 1)) / i;
   return res;
 }
 
@@ -164,8 +177,12 @@ inline a_uint BinomialCoefficient(const a_uint n, const a_uint k) {
  //' @param prob
  //' @return Binomial probability
 inline double BinomialProb(const a_uint x, const a_uint size, const double prob) {
- double logCoeff = std::lgamma(size + 1) - std::lgamma(x + 1) - std::lgamma(size - x + 1);
- return std::exp(logCoeff + x * std::log(prob) + (size - x) * std::log(1 - prob));
+  if (x > size) return 0.0;
+  if (prob <= 0.0) return (x == 0) ? 1.0 : 0.0;
+  if (prob >= 1.0) return (x == size) ? 1.0 : 0.0;
+  double logCoeff = std::lgamma(size + 1) - std::lgamma(x + 1) - std::lgamma(size - x + 1);
+  return std::exp(logCoeff + static_cast<double>(x) * std::log(prob) + 
+                  static_cast<double>(size - x) * std::log1p(-prob));
 }
 
 
@@ -175,12 +192,13 @@ inline double BinomialProb(const a_uint x, const a_uint size, const double prob)
  //' @param prob
  //' @return Multinomial coefficient
 inline int MultinomialCoef(const arma::vec& x) {
- int n = arma::accu(x); //// QUESTION
- double coef = std::lgamma(n + 1);
- for (arma::uword i = 0; i < x.n_elem; i++) {
-   coef -= std::lgamma(x[i] + 1);
- }
- return exp(coef);
+  double n = arma::accu(x);
+  if (n <= 0.0) return 1;
+  double coef = std::lgamma(n + 1);
+  for (arma::uword i = 0; i < x.n_elem; i++) {
+    coef -= std::lgamma(x[i] + 1);
+  }
+  return static_cast<a_uint>(std::round(std::exp(coef)));
 }
 
 
@@ -190,12 +208,16 @@ inline int MultinomialCoef(const arma::vec& x) {
  //' @param prob
  //' @return Multinomial probability
 inline double MultinomialProb(const arma::urowvec& x, const arma::vec& p) {
- int n = arma::accu(x);
- double logpdf = std::lgamma(n + 1);
- for (arma::uword i = 0; i < x.n_cols; i++) {
-   logpdf += x[i] * std::log(p[i]) - std::lgamma(x[i] + 1);
- }
- return std::exp(logpdf);
+  double n = static_cast<double>(arma::accu(x));
+  if (n <= 0.0) return 1.0;
+  double logpdf = std::lgamma(n + 1);
+  for (arma::uword i = 0; i < x.n_cols; i++) {
+    if (x[i] > 0) {
+      if (p[i] <= 0.0) return 0.0; 
+      logpdf += static_cast<double>(x[i]) * std::log(p[i]) - std::lgamma(static_cast<double>(x[i]) + 1);
+    }
+  }
+  return std::exp(logpdf);
 }
 
 
@@ -208,26 +230,29 @@ inline double MultinomialProb(const arma::urowvec& x, const arma::vec& p) {
  //' Vector of state identifiers according to which simplify
  //' @return Simplified transition probability matrix
 inline arma::mat SimplifyTransProb(const arma::mat& TransProb,
-                            const std::vector<a_uint>& States){
+                                   const std::vector<a_uint>& States){
  // Initial quantities
- a_uint M = TransProb.n_cols;
+ a_uint M = TransProb.n_rows;
  auto Sinit = std::max_element(States.begin(),States.end());
  a_uint S = *Sinit + 1;
  // Addition over rows and columns
- arma::mat res_temp(S,M);
- for(a_uint m = 0; m < M; m++){
-   a_uint id = States[m];
-   for(a_uint icol=0; icol<M; icol++) res_temp.at(id,icol) += TransProb.at(m,icol);
+ arma::mat res_temp(S,M, arma::fill::zeros);
+ for(a_uint r = 0; r < M; ++r){
+   a_uint target_row = States[r];
+   res_temp.row(target_row) += TransProb.row(r);
  }
- arma::mat res(S,S);
- for(a_uint m = 0; m < M; m++){
-   a_uint id = States[m];
-   for(a_uint irow=0; irow<S; irow++) res.at(irow,id) += res_temp.at(irow,m);
+ arma::mat res(S,S, arma::fill::zeros);
+ for(a_uint c = 0; c < M; ++c){
+   a_uint target_col = States[c];
+   res.col(target_col) += res_temp.col(c);
  }
  // Standardization
- arma::vec res_sum = sum(res,1);
+ arma::vec res_sum = arma::sum(res,1);
  for(a_uint s = 0; s < S; s++){
-   res.row(s) /= res_sum.at(s);
+   double total = res_sum.at(s);
+   if (total > 0.0) {
+     res.row(s) /= total;
+   }
  }
  return res;
 }
@@ -241,20 +266,21 @@ inline arma::mat SimplifyTransProb(const arma::mat& TransProb,
  //' Ploidy
  //' @return Unique key
 inline a_uint StateToCoord(const a_uint* u, const a_uint K, const a_uint P) {   
-  // a_uint K = u.size();
   a_uint res = 0;
-
   a_uint k = 0;
   a_uint cpt = 0;
   
   for(a_uint p = 0; p < P; p++) {
-    while(u[k]==0) k++;
+    while(k < K && u[k]==0) k++;
+    if (k >= K) break;
     res = res * K + k;
     cpt++;
-    if(cpt == u[k]) { k++ ; cpt = 0; };
+    if(cpt == u[k]) { 
+      k++ ; 
+      cpt = 0; 
+    }
   }
   return res;
-  
   ////// Example with P = 6 ; K=5 ; u: 3 0 2 1 0
   // p    k   res              cpt     k   cpt
   // 0    0   0 * 5 + 0 = 0    0+1=1   0   1
@@ -278,42 +304,88 @@ inline a_uint StateToCoord(const a_uint* u, const a_uint K, const a_uint P) {
  //' the number of occurrence of each key (StateProb) is given by its associated value (type arma::uword aka unsigned int aka a_uint) 
  //' @return void
 inline void MakeRecomb(const StateProb & StateProbInput,
-                       const double* Prop, 
-                       state_prob_map & StateProbMapTmp,
-                       a_uint n){
+                      const double* Prop, 
+                      state_prob_map & StateProbMapTmp,
+                      a_uint n){
   // Initial quantities
   a_uint K = StateProbInput.state.n_rows;
-  
   const a_uint* state = StateProbInput.state.colptr(0);
   const a_uint* available = StateProbInput.state.colptr(1);
   
-  // Get which available above 0
-  std::vector<a_uint> available_idx;
-  available_idx.reserve(K);
-  for(size_t i=0; i<K; i++) if(available[i] > 0) available_idx.push_back(i);
-  // Compute sum of available
+  // Get which available
+  std::vector<a_uint> active_state_idx;
+  active_state_idx.reserve(K);
   double available_sum = 0.0;
-  for(size_t i=0; i<K; i++) available_sum += available[i];
+  for(size_t i = 0; i < K; ++i) {
+    available_sum += static_cast<double>(available[i]);
+    if(state[i] > 0 && available[i] > 0) {
+      active_state_idx.push_back(static_cast<a_uint>(i));
+    }
+  }
+  if (available_sum <= 0.0 || active_state_idx.empty()) return;
   
-  // Loop through available K
-  for (a_uint k: available_idx) {
-    // Loop again through K
+  // Pre-fetch the base probability multiplier
+  double base_prob = StateProbInput.probability / available_sum;
+ 
+  // Loop through active ancestral groups providing the breaking chromosome segment
+  for (a_uint k : active_state_idx) {
+    double current_avail_k = static_cast<double>(available[k]);
+    // Loop through destination groups receiving the newly recombined segment
     for (a_uint kk = 0; kk < K; ++kk) {
-      // Compute probability
-      double prob_new = available[k]*Prop[kk]/available_sum * StateProbInput.probability;
-      // 1st col correspond to state
+      // Calculate new probability path
+      double prob_new = current_avail_k * Prop[kk] * base_prob;
+      if (prob_new <= 0.0) continue; // Skip impossible probabilistic paths
+      // Instantiate StateProb wrapper cleanly
       StateProb sp(state, prob_new, available, K);
-      sp.state.at(kk,0) +=1;
-      sp.state.at(k,0) -=1;
-      // 2nd col correspond to available
-      sp.state.at(k,1) -=1;
-      // Fill field. Insert (sp,1) as the (key,value) in the map.  
-      auto ret = StateProbMapTmp.emplace(sp,n);
-      // if sp already exists in the map => increment the associated value
-      if(ret.second == false) (ret.first->second) += n;
+      sp.state.at(kk, 0) += 1; 
+      sp.state.at(k, 0)  -= 1; 
+      sp.state.at(k, 1)  -= 1; 
+     
+      // Try high-speed insertion or merge directly into map structure
+      auto [iterator, inserted] = StateProbMapTmp.try_emplace(sp, n);
+      if (!inserted) {
+        iterator->second += n;
+      }
     }
   }
 }
+// inline void MakeRecomb(const StateProb & StateProbInput,
+//                        const double* Prop, 
+//                        state_prob_map & StateProbMapTmp,
+//                        a_uint n){
+//   // Initial quantities
+//   a_uint K = StateProbInput.state.n_rows;
+//   
+//   const a_uint* state = StateProbInput.state.colptr(0);
+//   const a_uint* available = StateProbInput.state.colptr(1);
+//   
+//   // Get which available above 0
+//   std::vector<a_uint> available_idx;
+//   available_idx.reserve(K);
+//   for(size_t i=0; i<K; i++) if(available[i] > 0) available_idx.push_back(i);
+//   // Compute sum of available
+//   double available_sum = 0.0;
+//   for(size_t i=0; i<K; i++) available_sum += available[i];
+//   
+//   // Loop through available K
+//   for (a_uint k: available_idx) {
+//     // Loop again through K
+//     for (a_uint kk = 0; kk < K; ++kk) {
+//       // Compute probability
+//       double prob_new = available[k]*Prop[kk]/available_sum * StateProbInput.probability;
+//       // 1st col correspond to state
+//       StateProb sp(state, prob_new, available, K);
+//       sp.state.at(kk,0) +=1;
+//       sp.state.at(k,0) -=1;
+//       // 2nd col correspond to available
+//       sp.state.at(k,1) -=1;
+//       // Fill field. Insert (sp,1) as the (key,value) in the map.  
+//       auto ret = StateProbMapTmp.emplace(sp,n);
+//       // if sp already exists in the map => increment the associated value
+//       if(ret.second == false) (ret.first->second) += n;
+//     }
+//   }
+// }
 
  
  //' Function to calculate the transition probability from a list of StateProb
@@ -335,98 +407,23 @@ inline arma::vec SumStateProb(const state_prob_map & StateProbMap,
   // Initial quantities
   arma::vec res(S, arma::fill::zeros);
   
-  auto it = StateProbMap.cbegin();
-  auto end_it = StateProbMap.cend();
-  
-  // Loop through states
-  while( it != end_it){
-    // Get StateProb s
-    const StateProb & stateprob_s = it->first; // use reference to avoid a deep copy
+  // Loop through map
+  for (const auto& [stateprob_s, duplicate_count] : StateProbMap) {
+    // Extract the raw pointer safely
+    const a_uint* state_ptr = stateprob_s.state.colptr(0);
+    // Compute unique integer identifier key
+    a_uint statekey_s = StateToCoord(state_ptr, K, P);
     // Get coordinates
-    a_uint statekey_s = StateToCoord(stateprob_s.state.colptr(0), K, P);
-    a_uint statecoord_s = AncestryHashTable[statekey_s];
-    
-    // Fill res. it->second is the number of duplicates
-    res[statecoord_s] += stateprob_s.probability * it->second;
-    it++;
+    auto table_match = AncestryHashTable.find(statekey_s);
+    if (table_match != AncestryHashTable.end()) {
+      a_uint statecoord_s = table_match->second;
+      res.at(statecoord_s) += stateprob_s.probability * static_cast<double>(duplicate_count);
+    }
   }
   // Return
   return res;
 }
 
- //' UNUSED Function generating a matrix of repeated combinations
- //'
- //' @param n
- //' @param k
- //' @return arma::mat of reapeated combinations
-inline arma::mat RepeatedCombinations(const a_uint n, const a_uint k) {
- // Compute the number of repeated combinations
- a_uint n_combinations = BinomialCoefficient(n+k-1,k);
- a_uint row = 0;
- // Generate repeated combinations
- arma::mat result(n_combinations, k);
- std::vector<a_uint> indx(k,1);
- // for(a_uint i = 0; i < k; i++) indx[i] = 1;
- while(true) {
-   for(a_uint i = 0; i < k; i++) result.at(row, i) = indx[i];
-   row++;
-   if(row > n_combinations-1) break;
-   a_uint i = 0;
-   while(i < k && indx[i] == n) i++;
-   if(i == k) break;
-   indx[i]++;
-   for(a_uint j = 0; j < i; j++) indx[j] = indx[i];
- }
- return result;
-}
-
-
- //' UNUSED Function generating a list of unique combinations of J elements from a vector
- //'
- //' @param x
- //' vector of integers (std::vector<int>)
- //' @param J
- //' @return list of unique combinations of J elements (std::vector<std::vector<int>>)
-inline std::vector<std::vector<int>> UniqueCombinations(const std::vector<int>& x,
-                                                 const int J){
- // Initial quantities
- int N = x.size();
- int M = BinomialCoefficient(N,J);
- std::vector<std::vector<int>> comb_list(0);
- std::vector<std::string> comb_names(0);
- comb_list.reserve(M);
- comb_names.reserve(M);
- std::vector<int> index(J);
- std::iota(index.begin(), index.end(), 0);
- // Loop through combinations
- for (int m = 0; m < M; m++){
-   // Generate a combination
-   std::vector<int> comb(J);
-   for (int j = 0; j < J; j++) comb[j] = x[index[j]];
-   std::sort(comb.begin(), comb.end());
-   std::string comb_name = "";
-   for (int i = 0; i < J; ++i) {
-     comb_name += std::to_string(comb[i]);
-     if (i < J - 1) comb_name += ":";
-   }
-   // Add new combination to output if not already included
-   bool new_comb = true;
-   for (std::size_t i = 0; i < comb_names.size(); i++) {
-     if (comb_names[i] == comb_name) new_comb = false;
-   }
-   if(new_comb){
-     comb_list.emplace_back(comb);
-     comb_names.emplace_back(comb_name);
-   }
-   // Updating index for the next combination
-   int j = J - 1;
-   while (j >= 0 && index[j] == N - J + j) j--;
-   if (j < 0) break;
-   index[j]++;
-   for (int i = j + 1; i < J; i++) index[i] = index[i - 1] + 1;
- }
- return(comb_list);
-}
 
 
  //' Function determining the emission probability to be calculated
@@ -447,25 +444,27 @@ inline std::vector<std::string> CheckEmisProb(const std::vector<double*>& Geno_c
  // Loop through markers
  for (size_t m = 0; m < M; m++) {
    // Get genotyping at marker using advanced constructor
-   const arma::vec Geno_m(Geno_c[m], LmVec_c[m], false, true);
+   const arma::vec Geno_m(Geno_c[m], static_cast<arma::uword>(LmVec_c[m]), false, false);
    bool is_approx = false;
    bool has_na = false;
    a_uint Lm = Geno_m.n_elem;
    // Check if missing or double
    for (a_uint l = 0; l < Lm; l++) {
-     if (std::isnan(Geno_m[l])) {
+     double val = Geno_m[l];
+     if (std::isnan(val)) {
        has_na = true;
        break;
-     } else if (Geno_m[l] != (a_uint)Geno_m[l]) { //// QUESTION
+     } else if (val != std::floor(val)) { 
        is_approx = true;
        break;
      }
    }
    // If int, Check if possible to compute exact emission probability
    if(!is_approx && !has_na){
-     double Mcoef = MultinomialCoef(Geno_m); //// MultinomialCoef return int
+     double Mcoef = static_cast<double>(MultinomialCoef(Geno_m));
      if(Mcoef>EmisProbMaxPermut) is_approx = true;
    }
+   // Assign classification flag string
    if (has_na) {
      res[m] = "missing";
    } else if (is_approx) {
@@ -489,29 +488,26 @@ inline std::vector<std::string> CheckEmisProb(const std::vector<double*>& Geno_c
  //' Smoothing parameter corresponding to the number of generations since admixture
  //' @return Sparse transition probability matrix
 inline arma::sp_mat TransProbReduce(const arma::field<arma::sp_mat>& TransProb,
-                            const double& Dist,
-                            const double& SmoothParam){
- // Initial quantities
- a_uint R = TransProb.size();
- arma::sp_mat TransProbFinal = TransProb[R-1];
- double param = 1 - exp(-Dist * SmoothParam / 100);
- // Calculate P(r)
- arma::vec prob(R);
- for (a_uint r = 0; r < R; ++r) prob.at(r) = BinomialProb(r, R - 1, param);
- // Calculate probability for largest r
- TransProbFinal *= prob[R-1]; //// at
- // Sum probabilities over lower r
- if(R>1){
-   // for(int r = R - 2; r >= 0; r--){
-   //   TransProbFinal += TransProb[r]*prob[r];
-   // }
-   for(a_uint r = 0; r < R-1; r++){
-     TransProbFinal += TransProb[r]*prob[r];
-   }
- }
- return TransProbFinal;
+                                    const double& Dist,
+                                    const double& SmoothParam){
+  // Initial quantities
+  a_uint R = TransProb.size();
+  // Haldane's mapping function 
+  double param = 1.0 - std::exp(-Dist * SmoothParam / 100.0);
+  // Calculate Binomial weights pathway probabilities
+  arma::vec prob(R);
+  for (a_uint r = 0; r < R; ++r) {
+    prob.at(r) = BinomialProb(r, R - 1, param);
+  }
+  // Initialize the output matrix structure 
+  arma::sp_mat TransProbFinal = TransProb[0] * prob.at(0);
+  // Sum remaining probabilities sequentially over the field layers
+  for (a_uint r = 1; r < R; ++r) {
+    // Explicitly add scaled sparse representations element-by-element
+    TransProbFinal += TransProb[r] * prob.at(r);
+  }
+  return TransProbFinal;
 }
-
 
 
 #endif

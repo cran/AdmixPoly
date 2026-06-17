@@ -39,7 +39,8 @@ with \code{M} rows. Distances must be in centiMorgan}
 used as an approximation for transition probabilities,
 in order to speed up calculations and limit memory usage.
 The approximation is disabled by default.
-Specify a positive integer between 1 and \code{P} to activate it.}
+Specify a positive integer between 1 and \code{P} to activate it,
+which overrides \code{DistIntBounds}.}
 
 \item{DistIntBounds}{Vector of bounds for genetic distance intervals,
 used as an approximation for transition probabilities,
@@ -124,8 +125,9 @@ DataSim <- SimulatePop(K=3L, N=10L, P=6L, M=50L, C=5L, L=10L, Seed=123, NbThread
 ResAdmixGlobal <- AdmixGlobal(Geno=DataSim$Geno, K=3, Verbose=FALSE, NbThreads=1)
 
 ## Perform local admixture inference for one individual
-ResAdmixLocal <- AdmixLocal(Geno=DataSim$Geno, ResAdmixGlobal, "Ind4", 6L,
-                            DataSim$GeneticMap, Verbose=FALSE, NbThreads=1)
+ResAdmixLocal <- AdmixLocal(Geno=DataSim$Geno, ResAdmixGlobal=ResAdmixGlobal, 
+                            Ind="Ind4", P=6L, DataSim$GeneticMap, 
+                            Verbose=FALSE, NbThreads=1)
 
 ## Posterior ancestry dosages for Chr1
 head(ResAdmixLocal$Posterior$Chr1)

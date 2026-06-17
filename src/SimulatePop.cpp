@@ -1,6 +1,8 @@
 #include "AdmixUtils.h"
 #include <RcppArmadillo.h>
+#ifdef _OPENMP
 #include <omp.h>
+#endif
 #include <random>
 // [[Rcpp::depends(RcppArmadillo)]]
 // [[Rcpp::plugins(openmp)]]
@@ -19,22 +21,25 @@ using namespace Rcpp;
  //' Seed for reproducibility
  //' @return Matrix of Dirichlet draws
 // [[Rcpp::export(.rdirichlet_cpp)]]
-arma::mat rdirichlet_cpp(arma::uword N, arma::uword J, double alpha, int Seed){
+arma::mat rdirichlet_cpp(a_uint N, a_uint J, double alpha, int Seed){
   // Set up a random number generator engine
   std::mt19937 gen(Seed);
   // Set up the gamma distribution
-  std::gamma_distribution<double> gamma_dist(alpha, 1);
+  std::gamma_distribution<double> gamma_dist(alpha, 1.0);
   // Generate the matrix output filled with zeros
   arma::mat res = arma::zeros(N, J);
   // Loop through rows
-  for (arma::uword i = 0; i < N; ++i) {
+  for (a_uint i = 0; i < N; ++i) {
+    double row_sum = 0.0;
     // loop through columns
-    for (arma::uword j = 0; j < J; ++j) {
+    for (a_uint j = 0; j < J; ++j) {
       // Draw from gamma distribution
-      res.at(i,j) = gamma_dist(gen);
+      double draw = gamma_dist(gen);
+      res.at(i,j) = draw;
+      row_sum += draw;
     }
     // Normalize
-    res.row(i) /= accu(res.row(i));
+    res.row(i) /= row_sum;
   }
   // Return matrix of simulated dirichlet parameters
   return(res);
@@ -58,7 +63,7 @@ arma::umat rmultinom_cpp(int n, int size, arma::rowvec prob, int Seed){
   // Set up the multinomial distribution
   std::discrete_distribution<> distribution(prob.begin(), prob.end());
   // Generate the matrix output
-  arma::umat res(n, prob.n_elem);
+  arma::umat res(n, prob.n_elem, arma::fill::zeros);
   // Loop through replicates
   for (int i = 0; i < n; ++i) {
     // Loop through replicates
@@ -99,36 +104,45 @@ List SimulateFreq(const CharacterVector & Marker_names,
   List Freq(M);
   arma::field<arma::mat> Freq_arma(M);
   // Set threads
+#ifdef _OPENMP
   int NbThreadsMax = omp_get_num_procs();
   if(NbThreads > NbThreadsMax || NbThreads == 0) NbThreads = NbThreadsMax;
   if(NbThreads < 0) NbThreads = 1;
+#endif
   // beginning of multi-thread section.
-  #pragma omp parallel num_threads(NbThreads)
-  {
+#ifdef _OPENMP
+#pragma omp parallel num_threads(NbThreads)
+#endif
+{
   // Loop through markers to simulate allele frequencies
-  #pragma omp for
+#ifdef _OPENMP
+#pragma omp for
+#endif
   for(int m=0; m < M; ++m){
     // Draw frequencies from dirichlet distribution
-    arma::mat Freq_m = rdirichlet_cpp(K,L[m],AlphaFreq,Seed+m);
+    a_uint current_L = L[m];
+    arma::mat Freq_m = rdirichlet_cpp(static_cast<a_uint>(K),current_L,AlphaFreq,Seed+m);
     // Fill list
     Freq_arma[m] = Freq_m;
   }
-  }
+}
   // Loop through markers to format output
   for(int m=0; m < M; ++m){
     // Generate allele names
-    CharacterVector Allele_names(L[m]);
+    a_uint current_L = L[m];
+    CharacterVector Allele_names(current_L);
     // Loop through alleles
-    for (int l=0; l < L[m]; ++l) {
-      Allele_names[l] = "Allele" + std::to_string(l+1);
+    for (a_uint l=0; l < current_L; ++l) {
+      Allele_names[l] = std::string("Allele") + std::to_string(l+1);
     }
     // Get matrix for marker
-    arma::mat Freq_m = Freq_arma[m];
+    const arma::mat& Freq_m = Freq_arma[m];
     // Conversion to NumericMatrix
     NumericMatrix Freq_m2 = wrap(Freq_m);
     // Set column and row names
-    colnames(Freq_m2) = Allele_names;
-    rownames(Freq_m2) = Group_names;
+    Freq_m2.attr("dimnames") = List::create(Group_names, Allele_names);
+    // colnames(Freq_m2) = Allele_names;
+    // rownames(Freq_m2) = Group_names;
     // Fill list
     Freq[m] = Freq_m2;
   }
@@ -159,12 +173,15 @@ NumericMatrix SimulateProp(const CharacterVector & Ind_names,
   int N = Ind_names.length();
   int K = Group_names.length();
   // Draw admixture proportions from dirichlet distribution
-  arma::mat Prop_arma = rdirichlet_cpp(N,K,AlphaProp,Seed);
+  arma::mat Prop_arma = rdirichlet_cpp(static_cast<a_uint>(N),
+                                       static_cast<a_uint>(K),
+                                       AlphaProp,Seed);
   // Conversion to NumericMatrix
   NumericMatrix Prop = wrap(Prop_arma);
   // Set column and row names
-  colnames(Prop) = Group_names;
-  rownames(Prop) = Ind_names;
+  Prop.attr("dimnames") = List::create(Ind_names, Group_names);
+  // colnames(Prop) = Group_names;
+  // rownames(Prop) = Ind_names;
   // Return matrix of admixture proportions
   return(Prop);
 }
@@ -198,7 +215,7 @@ List SimulateGeno(const NumericMatrix & Prop, const List & Freq,
                   const List & PairwiseDist, const std::vector<int> & P,
                   double SmoothParam = 1, int Seed = 123, int NbThreads = 0){
   // Initial quantities
-  arma::uword K = Prop.ncol();
+  a_uint K = Prop.ncol();
   int N = Prop.nrow();
   int C = PairwiseDist.length();
   int M = Freq.length();
@@ -208,9 +225,11 @@ List SimulateGeno(const NumericMatrix & Prop, const List & Freq,
   arma::field<arma::field<arma::umat>> Ancestry_dosage(N);
   arma::field<arma::umat> Geno_init(M);
   // Set threads
+#ifdef _OPENMP
   int NbThreadsMax = omp_get_num_procs();
   if(NbThreads > NbThreadsMax || NbThreads == 0) NbThreads = NbThreadsMax;
   if(NbThreads < 0) NbThreads = 1;
+#endif
   // Initialize distance addresses
   std::vector<double*> Dist_ptr(C);
   // Initialize vector of number of markers by chromosome
@@ -220,7 +239,7 @@ List SimulateGeno(const NumericMatrix & Prop, const List & Freq,
   // Loop through chromosomes
   for(int c=0; c < C; ++c){
     // Get PairwiseDist for the chromosome
-    DataFrame PairwiseDist_c = as<DataFrame>(PairwiseDist[c]); //// DataFrame PairwiseDist_c(PairwiseDist[c]);
+    DataFrame PairwiseDist_c = as<DataFrame>(PairwiseDist[c]);
     // Get address of distances
     Dist_ptr[c] = getNumVecAddr(PairwiseDist_c, 3);
     // Get number of rows of PairwiseDist_c (= number of markers - 1)
@@ -242,14 +261,15 @@ List SimulateGeno(const NumericMatrix & Prop, const List & Freq,
   // Initialize vector of number of alleles by marker
   std::vector<int> LmVec(M);
   // Loop through markers
-  for(size_t m=0; m<Freq_ptr.size(); ++m){
+  for(int m=0; m<M; ++m){
     // Get address of the allele frequency matrix
     Freq_ptr[m] = getNumMatrixAddr(Freq, m, &Lm);
     // Fill vector of number of alleles by marker
     LmVec[m] = Lm;
     // Initialize genotyping matrix and fill field
-    arma::umat Geno_init_m(N,Lm);
-    Geno_init[m] = Geno_init_m;
+    // arma::umat Geno_init_m(N,Lm,arma::fill::zeros);
+    // Geno_init[m] = Geno_init_m;
+    Geno_init[m] = arma::umat(N,Lm,arma::fill::zeros);
   }
   // Generate arma version of Prop
   arma::mat Prop_arma = as<arma::mat>(Prop);
@@ -257,12 +277,25 @@ List SimulateGeno(const NumericMatrix & Prop, const List & Freq,
   // Simulate ancestry and genotyping
   //////
   // Beginning of multi-thread section.
-  #pragma omp parallel num_threads(NbThreads)
-  {
+#ifdef _OPENMP
+#pragma omp parallel num_threads(NbThreads)
+#endif
+{
   // Local thread-specific version of Geno_init
-  arma::field<arma::umat> Geno_init_local = Geno_init;
+  arma::field<arma::umat> Geno_init_local(M);
+  for(int m=0; m<M; ++m) {
+    Geno_init_local[m] = arma::umat(N, LmVec[m], arma::fill::zeros);
+  }
+  // arma::field<arma::umat> Geno_init_local = Geno_init;
+  // Pre-allocate static transition matrices to avoid thread heap churn
+  arma::mat TransProbHap(K, K, arma::fill::ones);
+  arma::mat Prop_mat(K, K);
+  arma::mat Identity_mat(K, K, arma::fill::eye);
+  arma::mat One_mat(K, K, arma::fill::ones);
   // Loop through individuals
-  #pragma omp for
+#ifdef _OPENMP
+#pragma omp for
+#endif
   for(int i=0; i < N; ++i){
     // Define individual-specific seed
     int Seed_i = Seed+(i*100);
@@ -279,23 +312,23 @@ List SimulateGeno(const NumericMatrix & Prop, const List & Freq,
       // Ancestry phased field for individual i at chromosome c
       arma::field<arma::umat> Ancestry_phased_ic(M_c);
       // Ancestry dosage matrix for individual i at chromosome c
-      arma::umat Ancestry_dosage_ic(M_c,K);
+      arma::umat Ancestry_dosage_ic(M_c,K,arma::fill::zeros);
       //////
       // First marker of chromosome
       //////
       // Get thread-specific genotyping matrix at marker
       arma::umat Geno_init_1 = Geno_init_local[m_iter];
       // Draw ancestry from multinomial distribution
-      arma::umat Ancestry_phased_ic1 = rmultinom_cpp(Pi,1,Prop_arma.row(i),Seed_i);
+      arma::umat Ancestry_phased_ic1 = rmultinom_cpp(static_cast<int>(Pi),1,Prop_arma.row(i),Seed_i);
       Seed_i++;
       // Get number of alleles at marker
-      arma::uword L1 = LmVec[m_iter];
+      a_uint L1 = static_cast<arma::uword>(LmVec[m_iter]);
       // Get matrix of allele frequencies at marker
-      arma::mat Freq_1(Freq_ptr[m_iter], K, L1, false, true);
+      arma::mat Freq_1(Freq_ptr[m_iter], K, L1, false, false);
       // Loop through ploidy
       for(a_uint p=0; p < Pi; ++p){
         // Get ancestry of the haplotype
-        arma::uword which_k = arma::index_max(Ancestry_phased_ic1.row(p));
+        a_uint which_k = arma::index_max(Ancestry_phased_ic1.row(p));
         // Draw genotyping from multinomial distribution
         Geno_init_1.row(i) += rmultinom_cpp(1,1,Freq_1.row(which_k),Seed_i);
         Seed_i++;
@@ -305,7 +338,7 @@ List SimulateGeno(const NumericMatrix & Prop, const List & Freq,
       // Fill ancestry phased field
       Ancestry_phased_ic[0] = Ancestry_phased_ic1;
       // Calculate ancestry dosages
-      Ancestry_dosage_ic.row(0) = sum(Ancestry_phased_ic1);
+      Ancestry_dosage_ic.row(0) = arma::sum(Ancestry_phased_ic1,0);
       m_iter++;
       //////
       // Other markers of chromosome
@@ -319,33 +352,34 @@ List SimulateGeno(const NumericMatrix & Prop, const List & Freq,
         double P_norec = std::exp(-d * SmoothParam / 100.0);
         double P_rec = 1.0 - P_norec;
         // Initialize haplotype-based transition matrix with filled with 1
-        arma::mat TransProbHap(K,K,arma::fill::ones);
+        // arma::mat TransProbHap(K,K,arma::fill::ones);
         // Build square matrix
-        arma::mat Prop_mat(K,K);
+        // arma::mat Prop_mat(K,K);
         // Loop through groups
-        for(arma::uword k = 0; k < K; k++){
+        for(a_uint k = 0; k < K; k++){
           // Fill row with admixture proportions
           Prop_mat.row(k) = Prop_arma.row(i);
         }
         // Get final transition probability matrix
-        TransProbHap = (arma::mat(K,K,arma::fill::eye) * P_norec) + (TransProbHap * P_rec) % Prop_mat;
+        TransProbHap = (Identity_mat * P_norec) + (One_mat * P_rec) % Prop_mat;
         // Get phased ancestry at previous marker
         arma::umat Ancestry_phased_icm_1 = Ancestry_phased_ic[mc-1];
         // Calculate multinomial probabilities
-        arma::mat prob = Ancestry_phased_icm_1 * TransProbHap;
+        arma::mat prob = arma::conv_to<arma::mat>::from(Ancestry_phased_icm_1) * TransProbHap;
         // Initialize phased ancestry at marker
-        arma::umat Ancestry_phased_icm(Pi,K);
+        arma::umat Ancestry_phased_icm(Pi,K,arma::fill::zeros);
         // Get number of alleles at marker
-        arma::uword Lm = LmVec[m_iter];
+        a_uint Lm = static_cast<a_uint>(LmVec[m_iter]);;
         // Get matrix of allele frequencies at marker
-        arma::mat Freq_m(Freq_ptr[m_iter], K, Lm, false, true);
+        arma::mat Freq_m(Freq_ptr[m_iter], K, Lm, false, false);
         // Loop through ploidy
         for(a_uint p=0; p < Pi; ++p){
           // Draw ancestry from multinomial distribution
-          Ancestry_phased_icm.row(p) = rmultinom_cpp(1,1,prob.row(p),Seed_i);
+          arma::rowvec row_prob = prob.row(p);
+          Ancestry_phased_icm.row(p) = rmultinom_cpp(1,1,row_prob,Seed_i);
           Seed_i++;
           // Get ancestry of the haplotype
-          arma::uword which_k = arma::index_max(Ancestry_phased_icm.row(p));
+          a_uint which_k = arma::index_max(Ancestry_phased_icm.row(p));
           // Draw genotyping from multinomial distribution
           Geno_init_m.row(i) += rmultinom_cpp(1,1,Freq_m.row(which_k),Seed_i);
           Seed_i++;
@@ -353,7 +387,7 @@ List SimulateGeno(const NumericMatrix & Prop, const List & Freq,
         // Fill thread-specific genotyping field
         Geno_init_local[m_iter] = Geno_init_m;
         // Calculate ancestry dosages
-        Ancestry_dosage_ic.row(mc) = sum(Ancestry_phased_icm);
+        Ancestry_dosage_ic.row(mc) = arma::sum(Ancestry_phased_icm,0);
         // Fill ancestry phased field
         Ancestry_phased_ic[mc] = Ancestry_phased_icm;
         m_iter++;
@@ -365,13 +399,17 @@ List SimulateGeno(const NumericMatrix & Prop, const List & Freq,
     Ancestry_dosage[i] = Ancestry_dosage_i;
   }
   // Sum the thread-local results in the global result
-  #pragma omp critical
+#ifdef _OPENMP
+#pragma omp critical
+#endif  
+{  
   // Loop through markers
-  for(a_uint m=0; m < (a_uint)M; ++m){ // cast to avoid compilation warning
+  for(int m=0; m < M; ++m){ 
     // Sum thread-specific genotyping matrices at marker
     Geno_init[m] += Geno_init_local[m];
   }
-  }
+}
+}
   //////
   // Format outputs
   //////
@@ -443,7 +481,7 @@ NumericMatrix DeduceProp(const List & Ancestry){
   List Ancestry_names = Ancestry_11.attr("dimnames");
   int K = Ancestry_11.ncol();
   // Initialize admixture proportion matrix
-  arma::mat Prop_arma(N,K);
+  arma::mat Prop_arma(N,K,arma::fill::zeros);
   // Loop through individuals
   for(int i=0; i < N; ++i){
     // Get list of ancestry dosages for individual
@@ -451,12 +489,18 @@ NumericMatrix DeduceProp(const List & Ancestry){
     // Loop through chromosomes
     for(int c=0; c < C; ++c){
       // Get matrix of ancestry dosages for chromosomes
-      arma::mat Ancestry_ic = Ancestry_i[c]; //// DEEP COPY ?
+      NumericMatrix tmp_mat = Ancestry_i[c];
+      arma::mat Ancestry_ic(tmp_mat.begin(), tmp_mat.nrow(), tmp_mat.ncol(), false, false);
+      // arma::mat Ancestry_ic = Ancestry_i[c]; //// DEEP COPY ?
       // Sum ancestry dosages over rows (=markers)
-      Prop_arma.row(i) += sum(Ancestry_ic);
+      Prop_arma.row(i) += arma::sum(Ancestry_ic,0);
     }
     // Standardize
-    Prop_arma.row(i) /= accu(Prop_arma.row(i));
+    double row_total = arma::accu(Prop_arma.row(i));
+    if (row_total > 0.0) {
+      Prop_arma.row(i) /= row_total;
+    }
+    // Prop_arma.row(i) /= accu(Prop_arma.row(i));
   }
   // Convert to NumericMatrix and
   NumericMatrix Prop = wrap(Prop_arma);
@@ -493,9 +537,11 @@ List SampleReads(const List & Geno, const arma::mat & Depth, double SeqError=0,
   std::vector<CharacterVector> AlleleNames(M);
   arma::field<arma::umat> AlleleDepth_init(M);
   // Set threads
+#ifdef _OPENMP
   int NbThreadsMax = omp_get_num_procs();
   if(NbThreads > NbThreadsMax || NbThreads == 0) NbThreads = NbThreadsMax;
   if(NbThreads < 0) NbThreads = 1;
+#endif
   // Initialize genotyping matrix addresses
   std::vector<double*> Geno_ptr(M);
   // Initialize number of alleles at marker
@@ -507,38 +553,47 @@ List SampleReads(const List & Geno, const arma::mat & Depth, double SeqError=0,
     // Get address of the genotyping matrix
     Geno_ptr[m] = getNumMatrixAddr(Geno, m, &Lm);
     // Fill vector of number of alleles by marker
-    LmVec[m] = Lm;
+    LmVec[m] = static_cast<arma::uword>(Lm);
     // Fill allele names
     NumericMatrix Geno_m = Geno[m];
     AlleleNames[m] = colnames(Geno_m);
   }
   // Beginning of multi-thread section.
-  #pragma omp parallel num_threads(NbThreads)
-  {
+#ifdef _OPENMP
+#pragma omp parallel num_threads(NbThreads)
+#endif
+{
   // Loop through markers
-  #pragma omp for
+#ifdef _OPENMP
+#pragma omp for
+#endif
   for(a_uint m=0; m < M; ++m){
     // Define marker-specific seed
-    int Seed_m = Seed+m;
+    int Seed_m = Seed+static_cast<int>(m);
     // Get number of alleles at marker
-    arma::uword Lm = LmVec[m];
+    a_uint Lm = LmVec[m];
     // Get matrix of allele frequencies at marker
-    arma::mat Geno_m(Geno_ptr[m], N, Lm, false, true);
+    arma::mat Geno_m(Geno_ptr[m], N, Lm, false, false);
     // Initialize AlleleDepth_init at marker
-    arma::umat AlleleDepth_init_m(N, Lm);
+    arma::umat AlleleDepth_init_m(N, Lm, arma::fill::zeros);
     // Loop through individuals
     for(a_uint i=0; i < N; ++i){
       // Compute ratios
-      arma::rowvec Geno_mi_ratio = Geno_m.row(i)/accu(Geno_m.row(i));
-      Geno_mi_ratio = Geno_mi_ratio*(1-SeqError) + SeqError/Lm;
+      double total_dosage = arma::accu(Geno_m.row(i));
+      arma::rowvec Geno_mi_ratio(Lm, arma::fill::zeros);
+      if (total_dosage > 0.0) {
+        Geno_mi_ratio = Geno_m.row(i) / total_dosage;
+      }
+      Geno_mi_ratio = Geno_mi_ratio*(1.0-SeqError) + SeqError/static_cast<double>(Lm);
       // Sample reads
-      AlleleDepth_init_m.row(i) = rmultinom_cpp(1, Depth.at(i,m), Geno_mi_ratio, Seed_m);
-      Seed_m += Depth.at(i,m);
+      int current_depth = static_cast<int>(Depth.at(i, m));
+      AlleleDepth_init_m.row(i) = rmultinom_cpp(1, current_depth, Geno_mi_ratio, Seed_m);
+      Seed_m += current_depth;
     }
     // Fill field
     AlleleDepth_init[m] = AlleleDepth_init_m;
   }
-  }
+}
   // Initialize list of allele depth
   List AlleleDepth(M);
   // Set individual names
@@ -546,13 +601,9 @@ List SampleReads(const List & Geno, const arma::mat & Depth, double SeqError=0,
   // Loop through individuals
   for(a_uint m=0; m < M; ++m){
     // Get allele depth at marker
-    arma::umat AlleleDepth_init_m = AlleleDepth_init[m];
-    // Get allele names ar marker
-    CharacterVector AlleleNames_m = AlleleNames[m];
-    // Convert to NumericMatrix
-    NumericMatrix AlleleDepth_m = wrap(AlleleDepth_init_m);
-    rownames(AlleleDepth_m) = IndNames;
-    colnames(AlleleDepth_m) = AlleleNames_m;
+    NumericMatrix AlleleDepth_m = Rcpp::wrap(AlleleDepth_init[m]);
+    // Set row and column names
+    AlleleDepth_m.attr("dimnames") = Rcpp::List::create(IndNames, AlleleNames[m]);
     // Fill list
     AlleleDepth[m] = AlleleDepth_m;
   }

@@ -424,13 +424,13 @@ ancestral groups</li>
 <div class="sourceCode" id="cb6"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb6-1"><a href="#cb6-1" tabindex="-1"></a>ResGlobalAdmix <span class="ot">&lt;-</span> AdmixPoly<span class="sc">::</span><span class="fu">AdmixGlobal</span>(<span class="at">Geno=</span>DataSim<span class="sc">$</span>Geno, <span class="at">K=</span>3L, <span class="at">MaxIter=</span><span class="dv">100</span>, <span class="at">Verbose=</span>F, <span class="at">NbThreads =</span> <span class="dv">1</span>)</span></code></pre></div>
 <p>The estimated admixture proportions are available from:</p>
 <div class="sourceCode" id="cb7"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb7-1"><a href="#cb7-1" tabindex="-1"></a><span class="fu">head</span>(ResGlobalAdmix<span class="sc">$</span>Prop)</span>
-<span id="cb7-2"><a href="#cb7-2" tabindex="-1"></a><span class="co">#&gt;              K1           K2           K3</span></span>
-<span id="cb7-3"><a href="#cb7-3" tabindex="-1"></a><span class="co">#&gt; Ind1 0.07282037 0.5866318131 3.405478e-01</span></span>
-<span id="cb7-4"><a href="#cb7-4" tabindex="-1"></a><span class="co">#&gt; Ind2 0.54379083 0.0285240072 4.276852e-01</span></span>
-<span id="cb7-5"><a href="#cb7-5" tabindex="-1"></a><span class="co">#&gt; Ind3 0.99986987 0.0001291292 1.000000e-06</span></span>
-<span id="cb7-6"><a href="#cb7-6" tabindex="-1"></a><span class="co">#&gt; Ind4 0.52300965 0.0000010000 4.769894e-01</span></span>
-<span id="cb7-7"><a href="#cb7-7" tabindex="-1"></a><span class="co">#&gt; Ind5 0.89501427 0.1049773323 8.402404e-06</span></span>
-<span id="cb7-8"><a href="#cb7-8" tabindex="-1"></a><span class="co">#&gt; Ind6 0.30286023 0.4752940257 2.218457e-01</span></span></code></pre></div>
+<span id="cb7-2"><a href="#cb7-2" tabindex="-1"></a><span class="co">#&gt;              K1          K2           K3</span></span>
+<span id="cb7-3"><a href="#cb7-3" tabindex="-1"></a><span class="co">#&gt; Ind1 0.07282037 0.586631814 0.3405478203</span></span>
+<span id="cb7-4"><a href="#cb7-4" tabindex="-1"></a><span class="co">#&gt; Ind2 0.54379083 0.028524007 0.4276851646</span></span>
+<span id="cb7-5"><a href="#cb7-5" tabindex="-1"></a><span class="co">#&gt; Ind3 0.99986987 0.000129129 0.0000010000</span></span>
+<span id="cb7-6"><a href="#cb7-6" tabindex="-1"></a><span class="co">#&gt; Ind4 0.52300965 0.000001000 0.4769893518</span></span>
+<span id="cb7-7"><a href="#cb7-7" tabindex="-1"></a><span class="co">#&gt; Ind5 0.89501427 0.104977331 0.0000084024</span></span>
+<span id="cb7-8"><a href="#cb7-8" tabindex="-1"></a><span class="co">#&gt; Ind6 0.30286023 0.475294026 0.2218457398</span></span></code></pre></div>
 <p>They can be represented using the <a href="https://github.com/tidyverse/ggplot2">ggplot2</a>-based
 <code>GlobalPlot</code> function:</p>
 <div class="sourceCode" id="cb8"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb8-1"><a href="#cb8-1" tabindex="-1"></a>AdmixPoly<span class="sc">::</span><span class="fu">GlobalPlot</span>(ResGlobalAdmix<span class="sc">$</span>Prop)</span></code></pre></div>

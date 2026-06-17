@@ -1,6 +1,7 @@
 #include "AdmixUtils.h"
+#ifdef _OPENMP
 #include <omp.h>
-
+#endif
 using namespace Rcpp;
 
 
@@ -33,9 +34,11 @@ List FormatHaplotype(const DataFrame& HPA, const DataFrame& MarkerInfo,
   int N = HPA.length()-6;
   // The number of thread is set to the number of core available by default.
   // Limit the max number of threads to the number of core available if a higher number is asked.
+#ifdef _OPENMP
   int NbThreadsMax = omp_get_num_procs();
   if(NbThreads > NbThreadsMax || NbThreads == 0) NbThreads = NbThreadsMax;
   if(NbThreads < 0) NbThreads = 1;
+#endif
   // Get individual names
   CharacterVector IndNames(N);
   for (int i = 0; i < N; ++i) IndNames[i] = ColNames[i+6];
@@ -52,23 +55,27 @@ List FormatHaplotype(const DataFrame& HPA, const DataFrame& MarkerInfo,
     Rcout << "Formatting phase sets: processing\r";
   }
   // beginning of multi-thread section.
-  #pragma omp parallel num_threads(NbThreads) 
-  {
+#ifdef _OPENMP
+#pragma omp parallel num_threads(NbThreads) 
+#endif
+{
   // Loop through phase sets
-  #pragma omp for
+#ifdef _OPENMP
+#pragma omp for
+#endif
   for (size_t m = 0; m < M; ++m) {
     // Find what elements correspond to PS
     std::vector<int> PS_pos = FindPositions(PS,PS_unique[m]);
-    PS_pos_list[m] = PS_pos;
+    // PS_pos_list[m] = PS_pos;
     // Number of haplotype in PS
     size_t H = PS_pos.size();
     // Initiate genotyping matrix at marker
-    arma::mat Geno_m(N, H);
+    arma::mat Geno_m(N, H, arma::fill::zeros);
     // Loop through individuals
     for(int i = 0; i < N; i++){
       std::vector<std::string>& RawGeno_i = RawGeno[i];
-      double DP;
-      double AD;
+      double DP = 1.0; 
+      double AD = 0.0;
       // Loop through haplotypes
       for (size_t h = 0; h < H; h++) {
         // Split datapoint
@@ -79,8 +86,10 @@ List FormatHaplotype(const DataFrame& HPA, const DataFrame& MarkerInfo,
         }else{
           // Get DP for first haplotype
           if(h==0){
-            std::string DP_str = Geno_ih[1];
-            DP = std::stod(DP_str);
+            DP = std::stod(Geno_ih[1]);
+            if (DP <= 0.0) DP = 1.0;
+            // std::string DP_str = Geno_ih[1];
+            // DP = std::stod(DP_str);
           }
           // Get AD
           std::string AD_str = Geno_ih[2];
@@ -90,15 +99,21 @@ List FormatHaplotype(const DataFrame& HPA, const DataFrame& MarkerInfo,
             // Fill with ratios
             Geno_m.at(i,h) = AD/DP;
           }else{
-            Geno_m.at(i,h) = 0;
+            Geno_m.at(i,h) = 0.0;
           }
         }
       }
     }
     // Fill field
     Geno_init[m] = Geno_m;
+#ifdef _OPENMP
+#pragma omp critical(ps_pos_update)
+#endif
+{
+    PS_pos_list[m] = std::move(PS_pos);
+}
   }
-  }
+}
   // Print progress
   if(Verbose) Rcout << "Formatting phase sets: setting attributes\r";
   // Format as Rcpp list
@@ -108,7 +123,7 @@ List FormatHaplotype(const DataFrame& HPA, const DataFrame& MarkerInfo,
   for (size_t m = 0; m < M; ++m) {
     // Get matrix and indices for marker
     NumericMatrix Geno_m = wrap(Geno_init[m]);
-    std::vector<int> PS_pos = PS_pos_list[m];
+    const std::vector<int>& PS_pos = PS_pos_list[m];
     // Generate haplotype names
     int H = Geno_m.ncol();
     CharacterVector Hap_name(H);
@@ -116,8 +131,7 @@ List FormatHaplotype(const DataFrame& HPA, const DataFrame& MarkerInfo,
       Hap_name[h] = Haplotype[PS_pos[h]];
     }
     // Set row and column names
-    colnames(Geno_m) = Hap_name;
-    rownames(Geno_m) = IndNames;
+    Geno_m.attr("dimnames") = List::create(IndNames, Hap_name);
     // Fill list
     Geno[m] = Geno_m;
   }
@@ -164,9 +178,11 @@ List FormatVariant(const DataFrame& VCF,
   int N = VCF.length()-9;
   // The number of thread is set to the number of core available by default.
   // Limit the max number of threads to the number of core available if a higher number is asked.
+#ifdef _OPENMP
   int NbThreadsMax = omp_get_num_procs();
   if(NbThreads > NbThreadsMax || NbThreads == 0) NbThreads = NbThreadsMax;
   if(NbThreads < 0) NbThreads = 1;
+#endif
   // Get individual names
   CharacterVector IndNames(N);
   for (int i = 0; i < N; ++i) IndNames[i] = ColNames[i+9];
@@ -177,17 +193,19 @@ List FormatVariant(const DataFrame& VCF,
   std::vector<std::string> Format_split = StringSplit(Format[0], ":");
   int GT_id = 0;
   int AD_id = 0;
+  bool has_ad_field = AlleleDepthField.isNotNull();
   for (size_t f = 0; f < Format_split.size(); ++f) {
-    if(Format_split[f]=="GT")GT_id = f;
-    if(AlleleDepthField.isNotNull()){
+    if(Format_split[f]=="GT") GT_id = f;
+    if(has_ad_field){
       CharacterVector AlleleDepthField2(AlleleDepthField);
       if(Format_split[f]==as<std::string>(AlleleDepthField2[0])) AD_id = f;
     }
   }
   // Set allele depth type
-  CharacterVector AlleleDepthType2;
+  std::string ad_type_str = "";
   if(AlleleDepthType.isNotNull()){
-    AlleleDepthType2 = CharacterVector(AlleleDepthType);
+    Rcpp::CharacterVector AlleleDepthType2(AlleleDepthType);
+    ad_type_str = Rcpp::as<std::string>(AlleleDepthType2[0]);
   }
   // Create list of alleles
   std::vector<std::vector<std::string>> Alleles_list(M);
@@ -199,13 +217,24 @@ List FormatVariant(const DataFrame& VCF,
     Rcout << "Formatting variants: processing\r";
   }
   // beginning of multi-thread section.
-  bool error = false;
-  #pragma omp parallel num_threads(NbThreads)
-  {
+  int error_occurred = 0;
+  
+#ifdef _OPENMP
+#pragma omp parallel num_threads(NbThreads)
+#endif
+{
   // Loop through variants
-  #pragma omp for
+#ifdef _OPENMP
+#pragma omp for
+#endif
   for (int m = 0; m < M; ++m) {
-    if(error) continue;
+    int local_err;
+#ifdef _OPENMP
+#pragma omp atomic read
+#endif
+    local_err = error_occurred;
+    if(local_err) continue;
+
     // Get reference and alternative alleles
     std::vector<std::string> Alleles{Ref[m]};
     std::vector<std::string> Alt_split = StringSplit(Alt[m], ",");
@@ -214,10 +243,15 @@ List FormatVariant(const DataFrame& VCF,
     // Number of alleles
     size_t A = Alleles.size();
     // Initiate genotyping matrix at marker
-    arma::mat Geno_m(N, A);
+    arma::mat Geno_m(N, A, arma::fill::zeros);
     // Loop through individuals
     for(int i = 0; i < N; ++i){
-      if(error) continue;
+#ifdef _OPENMP
+#pragma omp atomic read
+#endif
+      local_err = error_occurred;
+      if(local_err) continue;
+
       std::vector<std::string>& RawGeno_i = RawGeno[i];
       // Split datapoint
       std::vector<std::string> Geno_im = StringSplit(RawGeno_i[m], ":");
@@ -235,57 +269,71 @@ List FormatVariant(const DataFrame& VCF,
         for (size_t a = 0; a < A; a++) Geno_m.at(i,a) = arma::datum::nan;
       }else{
         // Test if depths should be used
-        if(AlleleDepthField.isNotNull()){
+        if(has_ad_field){
           // Split allele depths
           std::vector<std::string> Geno_im_AD = StringSplit(Geno_im[AD_id], ",");
-          int DP=0;
+          int DP=0.0;
           // Test allele depth type
-          if(AlleleDepthType2[0]=="alleles"){
+          if(ad_type_str=="alleles"){
             // Test if AD matches the number of alleles
             if(Geno_im_AD.size()!=A) {
-              // throw std::invalid_argument("Number of allele depths does not match the number of alleles");
-              error = true;
+#ifdef _OPENMP
+#pragma omp atomic write
+#endif
+              error_occurred = 1;
               continue;
             }
             // Increment depth
             for (size_t a = 0; a < A; ++a){
-              std::string Geno_im_AD_a = Geno_im_AD[a];
-              int AD = std::stoi(Geno_im_AD_a);
+              double AD = std::stod(Geno_im_AD[a]);
               Geno_m.at(i, a) += AD;
               DP += AD;
             }
-          }else if(AlleleDepthType2[0]=="haplotypes"){
+          }else if(ad_type_str=="haplotypes"){
             // Test if AD matches the number of GT copies
             if(Geno_im_AD.size()!=Geno_im_GT.size()) {
               // throw std::invalid_argument("Number of allele depths does not match the number of GT copies");
-              error = true;
+#ifdef _OPENMP
+#pragma omp atomic write
+#endif
+              error_occurred = 1;
               continue;
             }
             // Increment depth
             for (size_t c = 0; c < Geno_im_GT.size(); ++c){
-              std::string Geno_im_GT_c = Geno_im_GT[c];
-              std::string Geno_im_AD_c = Geno_im_AD[c];
-              int AD = std::stoi(Geno_im_AD_c);
-              Geno_m.at(i, std::stoi(Geno_im_GT_c)) += AD;
+              int gt_idx = std::stoi(Geno_im_GT[c]);
+              double AD = std::stod(Geno_im_AD[c]);
+              Geno_m.at(i, gt_idx) += AD;
               DP += AD;
             }
           }
           // Standardize
-          for (size_t a = 0; a < A; ++a) Geno_m(i,a) /= DP;
+          // for (size_t a = 0; a < A; ++a) Geno_m(i,a) /= DP;
+          if (DP > 0.0) {
+            for (size_t a = 0; a < A; ++a) Geno_m.at(i, a) /= DP;
+          } else {
+            for (size_t a = 0; a < A; ++a) Geno_m.at(i, a) = 0.0;
+          }
         }else{
           // Increment dosage
           for (size_t c = 0; c < Geno_im_GT.size(); ++c){
-            std::string Geno_im_GT_c = Geno_im_GT[c];
-            Geno_m.at(i, std::stoi(Geno_im_GT_c)) += 1;
+            int gt_idx = std::stoi(Geno_im_GT[c]);
+            Geno_m.at(i, gt_idx) += 1.0;
           }
         }
       }
     }
     // Fill field
     Geno_init[m] = Geno_m;
+#ifdef _OPENMP
+#pragma omp critical(alleles_list_update)
+#endif
+{
+    Alleles_list[m] = std::move(Alleles);
+}
   }
-  }
-  if(error) throw std::invalid_argument("AlleleDepthType was misspecified");
+}
+  if(error_occurred) throw std::invalid_argument("AlleleDepthType was misspecified or depth dimensions mismatch variant alleles.");
   // Print progress
   if(Verbose) Rcout << "Formatting variants: setting attributes\r";
   // Format as Rcpp list
@@ -295,7 +343,7 @@ List FormatVariant(const DataFrame& VCF,
   for (int m = 0; m < M; ++m) {
     // Get matrix and alleles for marker
     NumericMatrix Geno_m = wrap(Geno_init[m]);
-    std::vector<std::string> Alleles = Alleles_list[m];
+    const std::vector<std::string>& Alleles = Alleles_list[m];
     // Generate allele names
     int A = Geno_m.ncol();
     CharacterVector AlleleNames(A);
@@ -307,8 +355,7 @@ List FormatVariant(const DataFrame& VCF,
       }
     }
     // Set row and column names
-    colnames(Geno_m) = AlleleNames;
-    rownames(Geno_m) = IndNames;
+    Geno_m.attr("dimnames") = Rcpp::List::create(IndNames, AlleleNames);
     // Fill list
     Geno[m] = Geno_m;
   }
@@ -346,18 +393,20 @@ List FilterMissing(const List& Geno, double MaxMarkerMissing,
   int M = Geno.length();
   NumericMatrix Geno_1 = Geno[0];
   int N = Geno_1.nrow();
-  arma::vec IndMissingCount(N);
-  arma::uvec MarkerSelected(M);
+  arma::vec IndMissingCount(N,arma::fill::zeros);
+  arma::uvec MarkerSelected(M,arma::fill::zeros);
   CharacterVector MarkerNames = Geno.attr("names");
   CharacterVector IndNames = rownames(Geno_1);
   arma::field<arma::mat> Geno_inter(M);
   std::vector<arma::uvec> PresentAlleles_list(M);
-  arma::vec MarkerFinal(M);
+  arma::uvec MarkerFinal(M,arma::fill::zeros);
   // The number of thread is set to the number of core available by default.
   // Limit the max number of threads to the number of core available if a higher number is asked.
+#ifdef _OPENMP
   int NbThreadsMax = omp_get_num_procs();
   if(NbThreads > NbThreadsMax || NbThreads == 0) NbThreads = NbThreadsMax;
   if(NbThreads < 0) NbThreads = 1;
+#endif
   // Define vectors storing the memory address of matrices inside Geno
   std::vector<double*> GenoPtr(M);
   std::vector<int> LmVec(M);
@@ -369,18 +418,22 @@ List FilterMissing(const List& Geno, double MaxMarkerMissing,
   // Print progress
   if(Verbose) Rcout << "Filtering for missing values: missing stats\r";
   // beginning of multi-thread section.
+#ifdef _OPENMP
   #pragma omp parallel num_threads(NbThreads)
-  {
+#endif
+{
   // thread-local variable, will accumulate the results for each thread
-  arma::vec IndMissingCount_local(N);
+  arma::vec IndMissingCount_local(N, arma::fill::zeros);
   // Loop through markers to calculate missing statistics
-  #pragma omp for
+#ifdef _OPENMP
+#pragma omp for
+#endif
   for (int m = 0; m < M; ++m) {
     // Get number of alleles
     int Lm = LmVec[m];
     // Get genotyping matrix at marker
     // arma::mat advanced constructor allows to use the address of the matrix
-    arma::mat Geno_m(GenoPtr[m], N, Lm, false, true);
+    arma::mat Geno_m(GenoPtr[m], N, Lm, false, false);
     // Initialize IndMissing at marker
     arma::vec IndMissingCount_m(N,arma::fill::zeros);
     // Missing value count
@@ -394,20 +447,27 @@ List FilterMissing(const List& Geno, double MaxMarkerMissing,
       }
     }
     // Test MarkerSelected
-    if(static_cast<double>(NA_count)/N<=MaxMarkerMissing){
+    if(static_cast<double>(NA_count)/static_cast<double>(N)<=MaxMarkerMissing){
+#ifdef _OPENMP
+#pragma omp atomic write
+#endif
       MarkerSelected[m] = 1;
       IndMissingCount_local += IndMissingCount_m;
     }
   }
   // Sum the thread-local results in the global result within the critical section (one thread at a time).
-  #pragma omp critical
+#ifdef _OPENMP
+#pragma omp critical
+#endif
+{
   IndMissingCount += IndMissingCount_local;
-  }
+}
+}
   // Get indices of marker to conserve
-  arma::uvec MarkerToConserve = find(MarkerSelected==1);
+  arma::uvec MarkerToConserve = arma::find(MarkerSelected==1);
   int M_new = MarkerToConserve.n_elem;
   // Get indices of individual to conserve
-  arma::uvec IndToConserve = find((IndMissingCount/M)<=MaxIndMissing);
+  arma::uvec IndToConserve = arma::find((IndMissingCount/static_cast<double>(M))<=MaxIndMissing);
   int N_new = IndToConserve.n_elem;
   // Loop through individuals to identify individuals to delete
   CharacterVector IndNames_new(N_new);
@@ -415,10 +475,14 @@ List FilterMissing(const List& Geno, double MaxMarkerMissing,
   // Print progress
   if(Verbose) Rcout << "Filtering for missing values: updating Geno\r";
   // beginning of multi-thread section.
-  #pragma omp parallel num_threads(NbThreads)
-  {
+#ifdef _OPENMP
+#pragma omp parallel num_threads(NbThreads)
+#endif
+{
   // Loop through markers to build filtered genotyping list
-  #pragma omp for
+#ifdef _OPENMP
+#pragma omp for
+#endif
   for (int m = 0; m < M_new; ++m) {
     // Get marker to conserve
     int m_new = MarkerToConserve[m];
@@ -426,31 +490,37 @@ List FilterMissing(const List& Geno, double MaxMarkerMissing,
     int Lm = LmVec[m_new];
     // Get genotyping matrix at marker
     // arma::mat advanced constructor allows to use the address of the matrix
-    arma::mat Geno_m(GenoPtr[m_new], N, Lm, false, true);
+    arma::mat Geno_m(GenoPtr[m_new], N, Lm, false, false);
     // Subset rows to conserve
     arma::mat Geno_m_sub = Geno_m.rows(IndToConserve);
     // Sum over individuals
-    arma::rowvec Geno_m_sum = sum(Geno_m_sub.rows(arma::find_finite(Geno_m_sub.col(0))),0);
+    arma::rowvec Geno_m_sum = arma::sum(Geno_m_sub.rows(arma::find_finite(Geno_m_sub.col(0))),0);
     // Identify alleles present in at least one individual
-    arma::uvec PresentAlleles = find(Geno_m_sum > 0);
+    arma::uvec PresentAlleles = arma::find(Geno_m_sum > 0.0);
     // Test if marker has at least two observed alleles
     int Lm_new = PresentAlleles.n_elem;
     if(Lm_new>1){
-      arma::mat Geno_m_new(N_new,Lm_new);
-      for(int l = 0; l < Lm_new; l++){
-        Geno_m_new.col(l) = Geno_m_sub.col(PresentAlleles[l]);
-      }
+      arma::mat Geno_m_new = Geno_m_sub.cols(PresentAlleles);
+      // arma::mat Geno_m_new(N_new,Lm_new);
+      // for(int l = 0; l < Lm_new; l++){
+      //   Geno_m_new.col(l) = Geno_m_sub.col(PresentAlleles[l]);
+      // }
+#ifdef _OPENMP
+#pragma omp critical(geno_inter_update)
+#endif
+{      
       // Fill Geno field and present alleles
       MarkerFinal[m_new] = 1;
-      PresentAlleles_list[m_new] = PresentAlleles;
-      Geno_inter[m_new] = Geno_m_new;
+      PresentAlleles_list[m_new] = std::move(PresentAlleles);
+      Geno_inter[m_new] = std::move(Geno_m_new);
+}
     }
   }
-  }
+}
   // Print progress
   if(Verbose) Rcout << "Filtering for missing values: setting attributes\r";
   // Format output
-  arma::uvec MarkerFinalID = find(MarkerFinal==1);
+  arma::uvec MarkerFinalID = arma::find(MarkerFinal==1);
   int M_final = MarkerFinalID.n_elem;
   List Geno_filt(M_final);
   CharacterVector MarkerNames_filt(M_final);
@@ -459,7 +529,7 @@ List FilterMissing(const List& Geno, double MaxMarkerMissing,
     int m_new = MarkerFinalID[m];
     // Get matrix and alleles for marker
     NumericMatrix Geno_m = wrap(Geno_inter[m_new]);
-    arma::uvec PresentAlleles = PresentAlleles_list[m_new];
+    const arma::uvec& PresentAlleles = PresentAlleles_list[m_new];
     // Get initial matrix to define allele names
     NumericMatrix Geno_init_m = Geno[m_new];
     CharacterVector AlleleNames = colnames(Geno_init_m);
@@ -467,8 +537,7 @@ List FilterMissing(const List& Geno, double MaxMarkerMissing,
     CharacterVector AlleleNames_new(Lm);
     for(int l = 0; l < Lm; l++) AlleleNames_new[l] = AlleleNames[PresentAlleles[l]];
     // row and column names
-    rownames(Geno_m) = IndNames_new;
-    colnames(Geno_m) = AlleleNames_new;
+    Geno_m.attr("dimnames") = Rcpp::List::create(IndNames_new, AlleleNames_new);
     // Fill Geno and marker names
     MarkerNames_filt[m] = MarkerNames[m_new];
     Geno_filt[m] = Geno_m;

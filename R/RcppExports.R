@@ -99,8 +99,8 @@ UpdateParam <- function(Geno, Prop, Freq, ParamToUpdate = "both", MinParamBound 
     .Call(`_AdmixPoly_EmissionProbApprox`, Geno, Ancestry, Freq)
 }
 
-.ForwardBackward <- function(Geno, Prop, P, Freq, PairwiseDist, DistVal, SmoothParam, MaxRec = -1L, DistInt = FALSE, EmisProbMaxPermut = 0L, NbThreads = 0L) {
-    .Call(`_AdmixPoly_ForwardBackward`, Geno, Prop, P, Freq, PairwiseDist, DistVal, SmoothParam, MaxRec, DistInt, EmisProbMaxPermut, NbThreads)
+.ForwardBackward <- function(Geno, Prop, P, Freq, PairwiseDist, DistVal, SmoothParam, MaxRec = -1L, EmisProbMaxPermut = 0L, NbThreads = 0L) {
+    .Call(`_AdmixPoly_ForwardBackward`, Geno, Prop, P, Freq, PairwiseDist, DistVal, SmoothParam, MaxRec, EmisProbMaxPermut, NbThreads)
 }
 
 .FormatHaplotype <- function(HPA, MarkerInfo, PS_unique, NbThreads = 0L, Verbose = TRUE) {

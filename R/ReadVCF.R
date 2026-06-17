@@ -121,10 +121,10 @@ ReadVCF <- function(File, AlleleDepthField=NULL, AlleleDepthType="alleles",
                          NbThreads, Verbose)
 
   ## Test if filtering needed
-  if(all(MaxMarkerMissing==1 && MaxIndMissing==1)){
-    if(Verbose) cat("No filtering for missing values.\n")
-    Geno_filt <- Geno
-  }else{
+  # if(all(MaxMarkerMissing==1 && MaxIndMissing==1)){
+  #   if(Verbose) cat("No filtering for missing values.\n")
+  #   Geno_filt <- Geno
+  # }else{
     Geno_filt <- .FilterMissing(Geno, MaxMarkerMissing, MaxIndMissing, 
                                 NbThreads, Verbose)
     if(Verbose) cat("Filtering for missing values: updating MarkerInfo\r")
@@ -135,7 +135,7 @@ ReadVCF <- function(File, AlleleDepthField=NULL, AlleleDepthType="alleles",
       cat("                                                 \r")
       cat("Filtering for missing values:\n")
     }
-  }
+  # }
   
   ## Print information
   if(Verbose) {
@@ -144,12 +144,12 @@ ReadVCF <- function(File, AlleleDepthField=NULL, AlleleDepthType="alleles",
   }
   
   ## Build genetic map
-  if(Verbose) cat('Building genetic map proxy')
+  if(Verbose) cat('Building genetic map proxy\n')
   GeneticMap <- MarkerInfo %>% 
     select(MARKER,CHROM,POS) %>% 
     mutate(POS = as.numeric(POS)) %>%
     group_by(CHROM) %>%
-    mutate(Distance=(POS-min(POS))/(max(POS)-min(POS))*100) %>%
+    mutate(Distance = if (n() == 1) 0 else (POS - min(POS)) / (max(POS) - min(POS)) * 100) %>% 
     ungroup %>% 
     rename(Marker=MARKER) %>%
     rename(Chromosome=CHROM) %>%
@@ -157,5 +157,4 @@ ReadVCF <- function(File, AlleleDepthField=NULL, AlleleDepthType="alleles",
 
   ## Return outputs
   return(list(Geno=Geno_filt, MarkerInfo=MarkerInfo, GeneticMap=GeneticMap))
-  
 }

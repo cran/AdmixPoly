@@ -1,6 +1,7 @@
 #include "AdmixUtils.h"
+#ifdef _OPENMP
 #include <omp.h>
-
+#endif
 // [[Rcpp::plugins(openmp)]]
 // [[Rcpp::depends(RcppArmadillo)]]
 using namespace Rcpp;
@@ -32,8 +33,10 @@ using namespace Rcpp;
 List FormatLocal(const List& Geno, const List& Freq, const DataFrame& GeneticMap,
                  std::string Ind, arma::uvec K_active, int P, int NbThreads=0){
   // Initial quantities
-  int M = Geno.length();
-  int K_new = K_active.n_elem;
+  R_xlen_t M_long = Geno.length();
+  int M = static_cast<int>(M_long);
+  size_t M_size = static_cast<size_t>(M);
+  int K_new = static_cast<int>(K_active.n_elem);
   NumericMatrix Geno_1 = Geno[0];
   int N = Geno_1.nrow();
   NumericMatrix Freq_1 = Freq[0];
@@ -51,41 +54,52 @@ List FormatLocal(const List& Geno, const List& Freq, const DataFrame& GeneticMap
   std::vector<int> Index = FindPositions(Individuals_std, Ind);
   // Get name of active groups
   CharacterVector Groups_new(K_new);
-  for(int k=0; k < K_new; ++k) Groups_new[k] = Groups[K_active[k]-1];
+  for(int k=0; k < K_new; ++k) {
+    Groups_new[k] = Groups[static_cast<R_xlen_t>(K_active[static_cast<a_uint>(k)] - 1)];
+  }
   // Get number of chromosomes
   std::vector<std::string> Chromosome_unique = UniqueString(Chromosome_std);
-  int C = Chromosome_unique.size();
+  int C = static_cast<int>(Chromosome_unique.size());
+  size_t C_size = static_cast<size_t>(C);
   // Set threads
+#ifdef _OPENMP
   int NbThreadsMax = omp_get_num_procs();
   if(NbThreads > NbThreadsMax || NbThreads == 0) NbThreads = NbThreadsMax;
   if(NbThreads < 0) NbThreads = 1;
   if(NbThreads > C) NbThreads = C;
+#endif
   // Define vectors storing the memory address of matrices inside Geno and Freq
-  std::vector<double*> GenoPtr(M);
-  std::vector<double*> FreqPtr(M);
-  std::vector<int> LmVec(M);
+  std::vector<double*> GenoPtr(M_size);
+  std::vector<double*> FreqPtr(M_size);
+  std::vector<int> LmVec(M_size);
   int Lm;
   for(int m=0; m < M; ++m){
-    GenoPtr[m] = getNumMatrixAddr(Geno, m);
-    FreqPtr[m] = getNumMatrixAddr(Freq, m, &Lm);
-    LmVec[m] = Lm;
+    size_t m_idx = static_cast<size_t>(m);
+    GenoPtr[m_idx] = getNumMatrixAddr(Geno, m);
+    FreqPtr[m_idx] = getNumMatrixAddr(Freq, m, &Lm);
+    LmVec[m_idx] = Lm;
   }
   // Set fields and attributes
-  arma::field<arma::field<arma::rowvec>> Geno_new(C);
-  arma::field<arma::field<arma::mat>> Freq_new(C);
-  std::vector<std::vector<std::string>> MarkerPerChr(C);
-  std::vector<std::vector<std::string>> ChromosomePerChr(C);
-  std::vector<std::vector<double>> DistancePerChr(C);
+  arma::field<arma::field<arma::rowvec>> Geno_new(C_size);
+  arma::field<arma::field<arma::mat>> Freq_new(C_size);
+  std::vector<std::vector<std::string>> MarkerPerChr(C_size);
+  std::vector<std::vector<std::string>> ChromosomePerChr(C_size);
+  std::vector<std::vector<double>> DistancePerChr(C_size);
   // Finite values indicator
-  std::vector<arma::uvec> FiniteIndicator(C);
+  std::vector<arma::uvec> FiniteIndicator(C_size);
   // beginning of multi-thread section.
-  #pragma omp parallel num_threads(NbThreads) 
-  {
+#ifdef _OPENMP
+#pragma omp parallel num_threads(NbThreads) 
+#endif
+{
   // Loop through chromosomes
-  #pragma omp for
+#ifdef _OPENMP
+#pragma omp for
+#endif
   for(int c=0; c < C; ++c){
     // Get positions associated with chromosome
-    std::string Chromosome_unique_c = Chromosome_unique[c];
+    size_t c_idx = static_cast<size_t>(c);
+    std::string Chromosome_unique_c = Chromosome_unique[c_idx];
     std::vector<int> Positions = FindPositions(Chromosome_std, Chromosome_unique_c);
     size_t M_c = Positions.size();
     // Set vector of attributes
@@ -96,46 +110,51 @@ List FormatLocal(const List& Geno, const List& Freq, const DataFrame& GeneticMap
     arma::field<arma::rowvec> Geno_c(M_c);
     arma::field<arma::mat> Freq_c(M_c);
     // Missing value indicator for chromosome
-    arma::uvec FiniteIndicator_c(M_c);
+    arma::uvec FiniteIndicator_c(M_c, arma::fill::zeros);
     // Loop through markers of the chromosome
     for(size_t mc=0; mc < M_c; ++mc){
       // Get number of alleles
-      int Lm = LmVec[Positions[mc]];
+      size_t global_m_idx = static_cast<size_t>(Positions[mc]);
+      a_uint Lm_local = static_cast<a_uint>(LmVec[global_m_idx]);
       // Get genotyping and allele frequency matrices at marker
       // arma::mat advanced constructor allows to use the address of the matrix
-      arma::mat Freq_m(FreqPtr[Positions[mc]], K, Lm, false, true);
-      arma::mat Geno_m(GenoPtr[Positions[mc]], N, Lm, false, true);
+      arma::mat Freq_m(FreqPtr[global_m_idx], static_cast<a_uint>(K), Lm_local, false, true);
+      arma::mat Geno_m(GenoPtr[global_m_idx], static_cast<a_uint>(N), Lm_local, false, true);
       // Get genotyping for target individual
-      arma::rowvec Geno_mi = Geno_m.row(Index[0]);
+      arma::rowvec Geno_mi = Geno_m.row(static_cast<a_uint>(Index[0]));
       // Fill vector of attributes
-      MarkerPerChr_c[mc] = Marker_std[Positions[mc]];
-      ChromosomePerChr_c[mc] = Chromosome_std[Positions[mc]];
-      DistancePerChr_c[mc] = Distance_std[Positions[mc]];
+      MarkerPerChr_c[mc] = Marker_std[global_m_idx];
+      ChromosomePerChr_c[mc] = Chromosome_std[global_m_idx];
+      DistancePerChr_c[mc] = Distance_std[global_m_idx];
       // Test if missing value
       if(Geno_mi.is_finite()){
         FiniteIndicator_c[mc] = 1;
         // Scale to ploidy
-        Geno_mi = Geno_mi*P/accu(Geno_mi);
+        double row_accu = arma::accu(Geno_mi);
+        if (row_accu > 0.0) {
+          Geno_mi = Geno_mi * static_cast<double>(P) / row_accu;
+        }
         // fill Geno field
         Geno_c[mc] = Geno_mi;
         // Test if K_new inferior to K and fill Freq field
-        arma::mat Freq_m_new;
+        // arma::mat Freq_m_new;
         if(K_new<K){
           // Build new Freq matrix for active groups
-          Freq_m_new = Freq_m.rows(K_active-1);
-          Freq_c[mc] = Freq_m_new;
+          // Freq_m_new = Freq_m.rows(K_active-1);
+          // Freq_c[mc] = Freq_m_new;
+          Freq_c[mc] = Freq_m.rows(K_active-1);
         }else{
           Freq_c[mc] = Freq_m;
         }
       }
     }
     // Fill outputs
-    Geno_new[c] = Geno_c;
-    Freq_new[c] = Freq_c;
-    FiniteIndicator[c] = FiniteIndicator_c;
-    MarkerPerChr[c] = MarkerPerChr_c;
-    ChromosomePerChr[c] = ChromosomePerChr_c;
-    DistancePerChr[c] = DistancePerChr_c;
+    Geno_new[c_idx] = Geno_c;
+    Freq_new[c_idx] = Freq_c;
+    FiniteIndicator[c_idx] = FiniteIndicator_c;
+    MarkerPerChr[c_idx] = MarkerPerChr_c;
+    ChromosomePerChr[c_idx] = ChromosomePerChr_c;
+    DistancePerChr[c_idx] = DistancePerChr_c;
   }
   }
   // Get final number of chromosomes and markers
@@ -145,14 +164,15 @@ List FormatLocal(const List& Geno, const List& Freq, const DataFrame& GeneticMap
   std::vector<arma::uvec> FiniteIndicatorIndex;
   std::vector<std::string> Chromosome_unique_new;
   for(int c=0; c < C; ++c){
-    arma::uvec FiniteIndicator_c_Index = find(FiniteIndicator[c]==1);
-    int M_c = FiniteIndicator_c_Index.n_elem;
+    size_t c_idx = static_cast<size_t>(c);
+    arma::uvec FiniteIndicator_c_Index = find(FiniteIndicator[c_idx]==1);
+    int M_c = static_cast<int>(FiniteIndicator_c_Index.n_elem);
     if(M_c>0){
       M_final += M_c;
       FiniteIndicatorIndex.push_back(FiniteIndicator_c_Index);
       C_new_Index.push_back(c);
       M_c_vector.push_back(M_c);
-      Chromosome_unique_new.push_back(Chromosome_unique[c]);
+      Chromosome_unique_new.push_back(Chromosome_unique[c_idx]);
     }
   }
   size_t C_new = Chromosome_unique_new.size();
@@ -166,42 +186,46 @@ List FormatLocal(const List& Geno, const List& Freq, const DataFrame& GeneticMap
   // Loop through chromosomes
   int m_iter = 0;
   for(size_t c=0; c < C_new; ++c){
+    size_t active_chr_idx = static_cast<size_t>(C_new_Index[c]);
     // Get number of markers
     int M_c = M_c_vector[c];
     // Get index of markers
     arma::uvec FiniteIndicator_c_Index = FiniteIndicatorIndex[c];
     // Get Geno and Freq fields
-    arma::field<arma::rowvec> Geno_new_c = Geno_new[C_new_Index[c]];
-    arma::field<arma::mat> Freq_new_c = Freq_new[C_new_Index[c]];
-    CharacterVector MarkerPerChr_c = wrap(MarkerPerChr[C_new_Index[c]]);
-    CharacterVector ChromosomePerChr_c = wrap(ChromosomePerChr[C_new_Index[c]]);
-    NumericVector DistancePerChr_c = wrap(DistancePerChr[C_new_Index[c]]);
+    arma::field<arma::rowvec> Geno_new_c = Geno_new[active_chr_idx];
+    arma::field<arma::mat> Freq_new_c = Freq_new[active_chr_idx];
+    CharacterVector MarkerPerChr_c = wrap(MarkerPerChr[active_chr_idx]);
+    CharacterVector ChromosomePerChr_c = wrap(ChromosomePerChr[active_chr_idx]);
+    NumericVector DistancePerChr_c = wrap(DistancePerChr[active_chr_idx]);
     // Initialize Geno and Freq lists
     List Geno_final_c(M_c);
     List Freq_final_c(M_c);
     CharacterVector Marker_c(M_c);
     // Loop through markers
     for(int mc=0; mc < M_c; ++mc){
-      // Initialize Geno and Freq matrices
-      NumericVector Geno_final_cm = wrap(Geno_new_c[FiniteIndicator_c_Index[mc]]);
-      NumericMatrix Freq_final_cm = wrap(Freq_new_c[FiniteIndicator_c_Index[mc]]);
-      // Set rownames
+      a_uint mc_u = static_cast<a_uint>(mc);
+      a_uint finite_idx = FiniteIndicator_c_Index[mc_u];
+      R_xlen_t mc_r = static_cast<R_xlen_t>(mc);
+      //Direct wrap assignment avoiding proxy creation copies
+      Geno_final_c[mc_r] = wrap(Geno_new_c[finite_idx]);
+      Freq_final_c[mc_r] = wrap(Freq_new_c[finite_idx]);
+      // Update names and attributes via reference proxy
+      NumericMatrix Freq_final_cm = Freq_final_c[mc_r];
       rownames(Freq_final_cm) = Groups_new;
-      // Fill lists
-      Geno_final_c[mc] = Geno_final_cm;
-      Freq_final_c[mc] = Freq_final_cm;
-      Marker_c[mc] = MarkerPerChr_c[FiniteIndicator_c_Index[mc]];
-      Marker_new[m_iter] = MarkerPerChr_c[FiniteIndicator_c_Index[mc]];
-      Chromosome_new[m_iter] = ChromosomePerChr_c[FiniteIndicator_c_Index[mc]];
-      Distance_new[m_iter] = DistancePerChr_c[FiniteIndicator_c_Index[mc]];
+      Marker_c[mc_r] = MarkerPerChr_c[static_cast<R_xlen_t>(finite_idx)];
+      R_xlen_t iter_r = static_cast<R_xlen_t>(m_iter);
+      Marker_new[iter_r] = MarkerPerChr_c[static_cast<R_xlen_t>(finite_idx)];
+      Chromosome_new[iter_r] = ChromosomePerChr_c[static_cast<R_xlen_t>(finite_idx)];
+      Distance_new[iter_r] = DistancePerChr_c[static_cast<R_xlen_t>(finite_idx)];
       m_iter++;
     }
     // Set marker names
     Geno_final_c.attr("names") = Marker_c;
     Freq_final_c.attr("names") = Marker_c;
     // Fill lists
-    Geno_final[c] = Geno_final_c;
-    Freq_final[c] = Freq_final_c;
+    R_xlen_t c_r = static_cast<R_xlen_t>(c);
+    Geno_final[c_r] = Geno_final_c;
+    Freq_final[c_r] = Freq_final_c;
   }
   // Build GeneticMap
   DataFrame GeneticMap_new = DataFrame::create(Named("Chromosome") = Chromosome_new,
@@ -231,7 +255,7 @@ arma::umat AncestryStates(const a_uint K, const a_uint P){
   a_uint S = BinomialCoefficient(K+P-1,P);
   a_uint row = 0;
   // Generate repeated combinations
-  arma::umat CombMat(S, P);
+  arma::umat CombMat(S, P, arma::fill::zeros);
   std::vector<a_uint> indx(P,1);
   a_uint* indx_ptr = &(indx[0]);
   while(true) {
@@ -245,11 +269,11 @@ arma::umat AncestryStates(const a_uint K, const a_uint P){
     for(a_uint j = 0; j < i; j++) indx_ptr[j] = indx_ptr[i];
   }
   // Transformation into counts
-  arma::umat CountMat(S,K);
+  arma::umat CountMat(S,K,arma::fill::zeros);
   for(a_uint s = 0; s < S; s++){
     for(a_uint p = 0; p < P; p++){
       a_uint index = CombMat.at(s,p) - 1;
-      CountMat.at(s,index) += 1.0;
+      CountMat.at(s,index) += 1;
     }
   }
   return CountMat;
@@ -311,7 +335,7 @@ arma::vec InitProbCompute(const arma::vec& Prop, const int& P){
   // Calculate allele ancestry states
   arma::umat Ancestry = AncestryStates(K, P);
   a_uint S = Ancestry.n_rows;
-  arma::vec res(S);
+  arma::vec res(S, arma::fill::zeros);
   // Loop through allele ancestry states
   for(a_uint s = 0; s < S; s++){
     // Calculate Multinomial probability
@@ -345,8 +369,9 @@ arma::cube TransProbCompute(const arma::vec& Prop, const int& P,
   std::vector<a_uint> Groups(K);
   for (a_uint k = 0; k < K; ++k) Groups[k] = k+1;
   a_uint SS = BinomialCoefficient(P+K-1,P);
-  arma::cube res(SS,SS,D);
+  arma::cube res(SS,SS,D,arma::fill::zeros);
   // Set threads
+#ifdef _OPENMP
   if(NbThreads < 0) NbThreads = 1;
   int NbThreadsMax = omp_get_num_procs();
   if(NbThreadsMax > (int)D && (NbThreads > (int)D || NbThreads == 0)){
@@ -354,31 +379,37 @@ arma::cube TransProbCompute(const arma::vec& Prop, const int& P,
   }else if(NbThreads > NbThreadsMax || NbThreads == 0){
     NbThreads = NbThreadsMax;
   }
+#endif
   // Beginning of multi-thread section.
-  #pragma omp parallel num_threads(NbThreads)
-  {
-  #pragma omp for
+#ifdef _OPENMP
+#pragma omp parallel num_threads(NbThreads)
+#endif
+{
+  // Haplotype-based transition matrix
+  arma::mat Prop_mat(K,K);
+  for(a_uint k = 0; k < K; k++){
+    for(a_uint kk = 0; kk < K; kk++){
+      Prop_mat.at(k,kk) = Prop.at(kk);
+    }
+  }
+#ifdef _OPENMP
+#pragma omp for
+#endif
   // Loop through genetic distances
   for(a_uint d = 0; d < D; d++){
     // Recombination probabilities
     double P_norec = std::exp(-Dist[d] * SmoothParam / 100.0);
     double P_rec = 1.0 - P_norec;
-    // Haplotype-based transition matrix
-    arma::mat TransProbHap(K,K,arma::fill::ones);
-    arma::mat Prop_mat(K,K);
-    for(a_uint k = 0; k < K; k++){
-      for(a_uint kk = 0; kk < K; kk++){
-        Prop_mat.at(k,kk) = Prop.at(kk);
-      }
-    }
-    TransProbHap = (arma::mat(K,K,arma::fill::eye) * P_norec) + (TransProbHap * P_rec) % Prop_mat;
+    // Haplotype-based transition matrix calculation
+    arma::mat TransProbHap = (arma::mat(K,K,arma::fill::eye) * P_norec) + 
+                             (arma::mat(K, K, arma::fill::ones) * P_rec) % Prop_mat;
     arma::mat TransProb = TransProbHap;
     // Initialize states
     std::vector<std::vector<a_uint>> States(K);
     for(a_uint k = 0; k < K; k++){
       States[k].push_back(k + 1);
     }
-    a_uint S = States.size();
+    a_uint S = static_cast<a_uint>(States.size());
     // Loop through ploidy
     for(int p = 1; p < P; p++){
       // Update number of states for increased ploidy level
@@ -388,14 +419,14 @@ arma::cube TransProbCompute(const arma::vec& Prop, const int& P,
         }
       }
       size_t i = 0;
-      std::vector<a_uint> toto(K*S);
+      std::vector<a_uint> toto(static_cast<size_t>(K * S));
       for(a_uint k = 0; k < K; k++) {
         for(a_uint s = 0; s < S; s++) {
           toto[i] = Groups[k];
           i++;
         }
       }
-      S = States.size();
+      S = static_cast<a_uint>(States.size());
       // Update states for increased ploidy level
       for(a_uint s = 0; s < S; s++){
         std::vector<a_uint> & States_s = States[s];
@@ -407,7 +438,7 @@ arma::cube TransProbCompute(const arma::vec& Prop, const int& P,
       std::vector<std::vector<a_uint>> States_unique = UniqueIntList(States, States_id);
       // States = States_unique;
       States = std::move(States_unique);
-      S = States.size();
+      S = static_cast<a_uint>(States.size());
       // Extend transition probability for increased ploidy levels
       TransProb = kron(TransProbHap,TransProb);
       // Simplify transition probability over duplicated states
@@ -415,7 +446,7 @@ arma::cube TransProbCompute(const arma::vec& Prop, const int& P,
     }
     res.slice(d) = TransProb;
   }
-  }
+}
   return res;
 }
 
@@ -439,11 +470,14 @@ arma::field<arma::sp_mat> TransProbComponents(const arma::vec & Prop,
                                               int MaxRec = 2,
                                               int NbThreads = 0){
   // Threading
+#ifdef _OPENMP
   int NbThreadsMax = omp_get_num_procs();
   if(NbThreads > NbThreadsMax || NbThreads == 0) NbThreads = NbThreadsMax;
   if(NbThreads < 0) NbThreads = 1;
+#endif
   // Check MaxRec
   if((MaxRec < 0) || (MaxRec > P)) MaxRec = P;
+  size_t MaxRec_size = static_cast<size_t>(MaxRec);
   // Initial quantities
   a_uint K = Prop.n_elem;
   const double* Prop_ptr = &(Prop[0]);  
@@ -451,33 +485,33 @@ arma::field<arma::sp_mat> TransProbComponents(const arma::vec & Prop,
   arma::umat tStates = tAncestryStates(K, P);
   a_uint S = tStates.n_cols;
   
-  arma::field<arma::sp_mat> ProbList(MaxRec+1); // 1st one is the 0 recombination sparse matrix
+  arma::field<arma::sp_mat> ProbList(MaxRec_size+1); // 1st one is the 0 recombination sparse matrix
   // Generate 0 recombination sparse matrix
   ProbList[0] = arma::speye<arma::sp_mat>(S,S);
   
-  // Return 0 recombination sparse matrix if asked, albeit this doesn't make much sense ...
-  if(MaxRec == 0) return(ProbList.row(0));
-  
   // Build hash table
   std::unordered_map<a_uint, a_uint> AncestryHashTable;
-
   for(a_uint s = 0; s < S; s++){
     a_uint StateKey = StateToCoord(tStates.colptr(s), K, P);
     AncestryHashTable[StateKey] = s;
   }
-  // allocate std::vector object storing empty coordinate and values for each recomb
-  std::vector<arma::umat> ProbSpMat_loc( MaxRec, arma::umat(2,0) );
-  std::vector<arma::vec> ProbSpMat_val( MaxRec, arma::vec() );
+  // Allocate std::vector object storing empty coordinate and values for each recomb
+  std::vector<arma::umat> ProbSpMat_loc(MaxRec_size, arma::umat(2,0));
+  std::vector<arma::vec> ProbSpMat_val(MaxRec_size, arma::vec());
   
   //// BEGINING OF MULTI-THREADED SECTION
-  #pragma omp parallel num_threads(NbThreads)
-  {
+#ifdef _OPENMP
+#pragma omp parallel num_threads(NbThreads)
+#endif
+{
     // thread-local objects, will accumulate the results for each thread
-    std::vector<arma::umat> LocalProbSpMat_loc( MaxRec, arma::umat(2,0) );
-    std::vector<arma::vec> LocalProbSpMat_val( MaxRec, arma::vec() );
+    std::vector<arma::umat> LocalProbSpMat_loc(MaxRec_size, arma::umat(2, 0));
+    std::vector<arma::vec> LocalProbSpMat_val(MaxRec_size, arma::vec());
   
     // Loop through states
-    #pragma omp for
+#ifdef _OPENMP
+#pragma omp for
+#endif
     for(a_uint s = 0; s < S; s++){
       // Get state s
       const arma::uvec State_s = tStates.col(s);
@@ -487,10 +521,11 @@ arma::field<arma::sp_mat> TransProbComponents(const arma::vec & Prop,
       StateProbMap.emplace(StateProb(State_s, 1.0, State_s), 1);
       
       for (int iRec = 0; iRec < MaxRec; iRec++){
+        size_t iRec_idx = static_cast<size_t>(iRec);
         
         // Empty coordinate and values (references)
-        arma::umat & ProbSpMat_i_loc = LocalProbSpMat_loc[iRec];
-        arma::vec & ProbSpMat_i_val = LocalProbSpMat_val[iRec];
+        arma::umat & ProbSpMat_i_loc = LocalProbSpMat_loc[iRec_idx];
+        arma::vec & ProbSpMat_i_val = LocalProbSpMat_val[iRec_idx];
         
         state_prob_map StateProbMapTmp;
         state_prob_map::iterator it = StateProbMap.begin();
@@ -498,8 +533,6 @@ arma::field<arma::sp_mat> TransProbComponents(const arma::vec & Prop,
         while(it != StateProbMap.end()){
           const StateProb & StateProbInput = it->first;
           a_uint n = it->second;
-          // Call n times MakeRecomb() on each element of the map StateProbMap coming from the prior recombination
-          // for(a_uint i=0; i<n; ++i) MakeRecomb(StateProbInput, Prop_ptr, StateProbMapTmp);
           MakeRecomb(StateProbInput, Prop_ptr, StateProbMapTmp, n);
           it++;
         }
@@ -512,7 +545,7 @@ arma::field<arma::sp_mat> TransProbComponents(const arma::vec & Prop,
         arma::umat ProbVec_loc(2, ProbVec.n_elem);
         a_uint u = 0;
         for(a_uint ipv=0; ipv<ProbVec.n_elem; ipv++){
-          if(ProbVec.at(ipv) > 0){
+          if(ProbVec.at(ipv) > 0.0){
             // Keep ProbVec values (probabilities) > 0
             ProbVec_val.at(u) = ProbVec.at(ipv);
             // Fill the umat of coordinates
@@ -531,23 +564,25 @@ arma::field<arma::sp_mat> TransProbComponents(const arma::vec & Prop,
         ProbSpMat_i_val = join_cols(ProbSpMat_i_val,ProbVec_val);
         
       } // End of loop over MaxRec
-      
     } // END OF PARALLELIZED LOOP OVER S
     
     // A critical section execute incoming threads one thread at a time in undefined order
     // But never mind the order. The sparse matrix constructor only needs nonzero values and their coordinates.
-    #pragma omp critical
+#ifdef _OPENMP
+#pragma omp critical
+#endif
     {
       for(int iRecomb = 0; iRecomb < MaxRec; iRecomb++){
         ProbSpMat_loc[iRecomb] = join_rows(ProbSpMat_loc[iRecomb], LocalProbSpMat_loc[iRecomb]);
         ProbSpMat_val[iRecomb] = join_cols(ProbSpMat_val[iRecomb], LocalProbSpMat_val[iRecomb]);
       }
     }
-  } // END MULTI-THREADED SECTION
+} 
   
   // Fill the final arm::field of spare matrix (one spare matrix per recombination)
   for(int iRecomb = 0; iRecomb < MaxRec; iRecomb++){
-    ProbList[iRecomb+1] = arma::sp_mat(ProbSpMat_loc[iRecomb], ProbSpMat_val[iRecomb]);
+    size_t r_idx = static_cast<size_t>(iRecomb);
+    ProbList[r_idx+1] = arma::sp_mat(ProbSpMat_loc[r_idx], ProbSpMat_val[r_idx]);
   }
   return ProbList;
 }
@@ -569,7 +604,7 @@ double EmissionProbExact(const arma::vec& Geno,
                          const arma::mat& Freq) {
   // Initial quantities
   a_uint Lm = Geno.n_elem;
-  a_uint P = accu(Geno);
+  a_uint P = static_cast<a_uint>(arma::accu(Geno));
   a_uint K = Ancestry.n_elem;
   size_t i = 0;
   // Vector of observed alleles ancestry id
@@ -577,30 +612,29 @@ double EmissionProbExact(const arma::vec& Geno,
   for (a_uint k = 0; k < K; ++k) {
     a_uint repeat = Ancestry[k];
     for (a_uint j = 0; j < repeat; ++j) {
-      id[i] = k; i++;
+      id[i] = k; 
+      i++;
     }
   }
   // Vector of observed alleles id
   std::vector<a_uint> idd(P);
-  a_uint num=1, denom=1;
   i = 0;
   for (a_uint l = 0; l < Lm; ++l) {
-    a_uint repeat = Geno[l];
+    a_uint repeat = static_cast<a_uint>(Geno[l]);
     for (a_uint j = 0; j < repeat; ++j) {
       idd[i] = l;
       i++;
-      num *= i;
-      denom *= (j+1);
     }
   }
-  // Number of permutations with repetitions.
-  num = num / denom;
+  // Standardize sorting to ensure std::next_permutation generates 
+  // aLL possible unique permutations correctly from the start.
+  std::sort(idd.begin(), idd.end());
   // List of permutations
-  i = 0;
-  std::vector<std::vector<a_uint>> Plist(num);
+  std::vector<std::vector<a_uint>> Plist;
   do {
-    Plist[i] = idd; i++;
+    Plist.push_back(idd);
   } while (std::next_permutation(idd.begin(), idd.end()));
+  size_t num_permutations = Plist.size();
   // Matrix of frequencies
   arma::mat Fi(P, Lm, arma::fill::zeros);
   for (a_uint i = 0; i < P; ++i) {
@@ -608,7 +642,7 @@ double EmissionProbExact(const arma::vec& Geno,
   }
   // Calculate probability
   double res = 0.0;
-  for (size_t i = 0; i < num; ++i) {
+  for (size_t i = 0; i < num_permutations; ++i) {
     const std::vector<a_uint> & Plist_i = Plist[i];
     double res_i = 1.0;
     for (a_uint j = 0; j < P; ++j) {
@@ -633,25 +667,24 @@ double EmissionProbApprox(const arma::vec& Geno,
                           const arma::urowvec & Ancestry,
                           const arma::mat& Freq) {
   // Initial quantities
-  arma::uword Lm = Geno.n_elem;
-  int P = accu(Geno);
-  double sum;
-  arma::uword K = Ancestry.n_elem;
+  a_uint Lm = Geno.n_elem;
+  double P_val = arma::accu(Geno);
+  if (P_val <= 0.0) return 0.0; // Guard against empty or missing genotype data
+  // double sum;
   double res = 1.0;
-  arma::rowvec Ancestry_prop = arma::conv_to<arma::rowvec>::from(Ancestry) / P; //// QUESTION: why rowvec ?
+  arma::rowvec Ancestry_prop = arma::conv_to<arma::rowvec>::from(Ancestry) / P_val; 
   // Average Freq
-  for (arma::uword l = 0; l < Lm; ++l) {
-    sum = 0.0;
-    for (arma::uword k = 0; k < K; ++k) {
-      sum += Freq.at(k, l) * Ancestry_prop.at(k);
+  for (a_uint l = 0; l < Lm; ++l) {
+    double sum = arma::as_scalar(Ancestry_prop * Freq.col(l));
+    if (Geno[l] > 0.0) {
+      res *= std::pow(sum, Geno[l]);
     }
-    res *= std::pow(sum, Geno[l]);
   }
   return res;
 }
 
  
- //' Format the data for the individual to be analyzed
+ //' Forward-backward and Viterbi algorithms for local admixture inference
  //'
  //' @param Geno
  //' Genotyping list of size "number of chromosomes"
@@ -683,11 +716,12 @@ double EmissionProbApprox(const arma::vec& Geno,
 List ForwardBackward(const List& Geno, const arma::vec& Prop, const int P,
                      const List& Freq, const List& PairwiseDist, 
                      const arma::vec& DistVal, const double SmoothParam, 
-                     const int MaxRec = -1, const bool DistInt = false,
+                     const int MaxRec = -1, //const bool DistInt = false,
                      const int EmisProbMaxPermut = 0, 
                      int NbThreads = 0){
   // Initial quantities
   int C = Geno.length();
+  size_t C_size = static_cast<size_t>(C);
   CharacterVector Chromosomes = Geno.names();
   // Get group information
   a_uint K = Prop.n_elem;
@@ -696,20 +730,22 @@ List ForwardBackward(const List& Geno, const arma::vec& Prop, const int P,
   CharacterVector GroupNames = rownames(Freq_11);
   // Generate states
   arma::umat Ancestry = AncestryStates(K,P);
-  arma::mat Ancestry_States_Prop = arma::conv_to<arma::mat>::from(Ancestry)/P;
+  arma::mat Ancestry_States_Prop = arma::conv_to<arma::mat>::from(Ancestry)/static_cast<double>(P);
   a_uint S = Ancestry.n_rows;
   // Set threads
+#ifdef _OPENMP
   int NbThreadsMax = omp_get_num_procs();
   if(NbThreads > NbThreadsMax || NbThreads == 0) NbThreads = NbThreadsMax;
   if(NbThreads < 0) NbThreads = 1;
   if(NbThreads > C) NbThreads = C;
+#endif
   // Pointers Rcpp objects
-  std::vector<double*> Dist_ptr(C);
-  std::vector<double*> RecIndex_ptr(C);
-  std::vector< std::vector<double*> > Geno_ptr(C);
-  std::vector< std::vector<double*> > Freq_ptr(C);
+  std::vector<double*> Dist_ptr(C_size);
+  std::vector<double*> RecIndex_ptr(C_size);
+  std::vector< std::vector<double*> > Geno_ptr(C_size);
+  std::vector< std::vector<double*> > Freq_ptr(C_size);
   // Initialize number of alleles per marker
-  std::vector< std::vector<int> > LmVec(C);
+  std::vector< std::vector<int> > LmVec(C_size);
   // Loop throuch chromosomes to get addresses
   for(int c=0; c<C; c++){
     // Get elements for chromosome
@@ -717,24 +753,27 @@ List ForwardBackward(const List& Geno, const arma::vec& Prop, const int P,
     List Freq_c(Freq[c]);
     DataFrame PairwiseDist_c(PairwiseDist[c]);
     // Get addresses for Dist and RecIndex
-    Dist_ptr[c] = getNumVecAddr(PairwiseDist_c, 3);
-    RecIndex_ptr[c] = getNumVecAddr(PairwiseDist_c, 4);
+    size_t c_idx = static_cast<size_t>(c);
+    Dist_ptr[c_idx] = getNumVecAddr(PairwiseDist_c, 3);
+    RecIndex_ptr[c_idx] = getNumVecAddr(PairwiseDist_c, 4);
     // Number of markers for chromosome
     int M_c = Freq_c.length();
+    size_t M_c_size = static_cast<size_t>(M_c);
     // Get addresses for Geno and and Freq
-    std::vector<double*> Geno_c_ptr(M_c);
-    std::vector<double*> Freq_c_ptr(M_c);
-    std::vector<int> LmVec_c(M_c);
+    std::vector<double*> Geno_c_ptr(M_c_size);
+    std::vector<double*> Freq_c_ptr(M_c_size);
+    std::vector<int> LmVec_c(M_c_size);
     // Loop through markers
     for(int mc=0; mc < M_c; mc++){
       // Get addresses for Geno and freq
-      Geno_c_ptr[mc] = getNumVecAddr(Geno_c, mc, &(LmVec_c[mc]) );
-      Freq_c_ptr[mc] = getNumMatrixAddr(Freq_c, mc);
+      size_t mc_idx = static_cast<size_t>(mc);
+      Geno_c_ptr[mc_idx] = getNumVecAddr(Geno_c, mc, &(LmVec_c[mc_idx]) );
+      Freq_c_ptr[mc_idx] = getNumMatrixAddr(Freq_c, mc);
     }
     // Swapping instead of copying the data to avoid an deep copy
-    Geno_ptr[c].swap(Geno_c_ptr);
-    Freq_ptr[c].swap(Freq_c_ptr);
-    LmVec[c].swap(LmVec_c);
+    Geno_ptr[c_idx].swap(Geno_c_ptr);
+    Freq_ptr[c_idx].swap(Freq_c_ptr);
+    LmVec[c_idx].swap(LmVec_c);
   }
   // Initial probabilities
   arma::vec InitProb = InitProbCompute(Prop,P);
@@ -743,31 +782,36 @@ List ForwardBackward(const List& Geno, const arma::vec& Prop, const int P,
   arma::field<arma::sp_mat> TransProb_field;
   if(MaxRec>-1){
     TransProb_field = TransProbComponents(Prop, P , MaxRec, NbThreads);
-  }else if(DistInt){
+  }else{//} if(DistInt){
     TransProb_cube = TransProbCompute(Prop, P, DistVal, SmoothParam, NbThreads);
   }
   // Result objects
   double LogLik = 0.0;
-  arma::field<arma::mat> Posterior_K(C);
-  arma::field<arma::mat> Viterbi_K(C);
-  std::vector<std::vector<std::string> > EmisProbType(C);
+  arma::field<arma::mat> Posterior_K(C_size);
+  arma::field<arma::mat> Viterbi_K(C_size);
+  std::vector<std::vector<std::string> > EmisProbType(C_size);
   // // Beginning of multi-thread section
-  #pragma omp parallel num_threads(NbThreads)
-  {
+#ifdef _OPENMP
+#pragma omp parallel num_threads(NbThreads)
+#endif
+{
   // thread-local variable, will accumulate the results for each thread
   double LogLik_local = 0.0;
   // Iterate through chromosomes
-  #pragma omp for
+#ifdef _OPENMP
+#pragma omp for
+#endif
   for(int c = 0; c < C; c++){
     // Get quantities for chromosome
-    const std::vector<double*> & Geno_c = Geno_ptr[c];
-    const std::vector<double*> & Freq_c = Freq_ptr[c];
-    const double* RecIndex = RecIndex_ptr[c];
-    const double* Dist = Dist_ptr[c];
-    a_uint M_c = Geno_c.size();
+    size_t c_idx = static_cast<size_t>(c);
+    const std::vector<double*> & Geno_c = Geno_ptr[c_idx];
+    const std::vector<double*> & Freq_c = Freq_ptr[c_idx];
+    const double* RecIndex = RecIndex_ptr[c_idx];
+    const double* Dist = Dist_ptr[c_idx];
+    a_uint M_c = static_cast<a_uint>(Geno_c.size());
     // Determine types of emission probability
-    EmisProbType[c] = CheckEmisProb(Geno_c, LmVec[c], EmisProbMaxPermut);
-    const std::vector<std::string> & Geno_type_c = EmisProbType[c];
+    EmisProbType[c_idx] = CheckEmisProb(Geno_c, LmVec[c_idx], EmisProbMaxPermut);
+    const std::vector<std::string> & Geno_type_c = EmisProbType[c_idx];
 
     //////
     // Forward Step
@@ -782,80 +826,81 @@ List ForwardBackward(const List& Geno, const arma::vec& Prop, const int P,
     }else{
       bool is_approx = (Geno_type_c[0]=="approx");
       arma::vec Forward_c1(InitProb);
-      const arma::vec Geno_c_m1(Geno_c[0], LmVec[c][0], false, true);
-      const arma::mat Freq_c_m1(Freq_c[0], K, LmVec[c][0], false, true);
+      const arma::vec Geno_c_m1(Geno_c[0], static_cast<a_uint>(LmVec[c_idx][0]), false, false);
+      const arma::mat Freq_c_m1(Freq_c[0], static_cast<a_uint>(K), static_cast<a_uint>(LmVec[c_idx][0]), false, false);
       // Loop through states
       for(a_uint s = 0; s < S; s++){
-        double EmisProb = 0.0;
         // Calculate emission probability
-        if(is_approx){
-          EmisProb = EmissionProbApprox(Geno_c_m1, Ancestry.row(s), Freq_c_m1);
-        }else{
-          EmisProb = EmissionProbExact(Geno_c_m1, Ancestry.row(s), Freq_c_m1);
-        }
+        double EmisProb = is_approx ? EmissionProbApprox(Geno_c_m1, Ancestry.row(s), Freq_c_m1)
+                                    : EmissionProbExact(Geno_c_m1, Ancestry.row(s), Freq_c_m1);
         Forward_c1[s] = EmisProb * InitProb[s];
       }
-      double Lik = sum(Forward_c1);
-      LogLik_local += log(Lik);
-      Forward_c[0] = Forward_c1/Lik;
+      double Lik = arma::sum(Forward_c1);
+      if(Lik > 0.0) {
+        LogLik_local += std::log(Lik);
+        Forward_c[0] = Forward_c1 / Lik;
+      } else {
+        Forward_c[0] = Forward_c1;
+      }
       Viterbi_max_c[0] = Forward_c[0];
     }
     // Other markers
     for(a_uint mc = 1; mc < M_c; mc++){
-      if(Geno_type_c[mc]=="missing"){
+      size_t mc_idx = static_cast<size_t>(mc);
+      if(Geno_type_c[mc_idx]=="missing"){
         Forward_c[mc] = Forward_c[mc-1];
         Viterbi_max_c[mc] = Viterbi_max_c[mc-1];
       }else{
-        bool is_approx = (Geno_type_c[mc]=="approx");
-        int id = RecIndex[mc-1]-1;
-        double d = Dist[mc-1];
-        Forward_c[mc] = Forward_c[mc-1];
-        arma::rowvec Forward_cm(&(Forward_c[mc][0]), Forward_c[mc].n_elem, false, true);
+        bool is_approx = (Geno_type_c[mc_idx]=="approx");
+        int id = static_cast<int>(RecIndex[mc_idx-1]) - 1;
+        double d = Dist[mc_idx-1];
+        arma::vec Forward_c_tmp = Forward_c[mc-1];
+        arma::rowvec Forward_cm(Forward_c_tmp.memptr(), Forward_c_tmp.n_elem, false, false);
         arma::sp_mat TransProbRed_cm;
-        const arma::vec Geno_c_m(Geno_c[mc], LmVec[c][mc], false, true);
-        const arma::mat Freq_c_m(Freq_c[mc], K, LmVec[c][mc], false, true);
+        const arma::vec Geno_c_m(Geno_c[mc_idx], static_cast<a_uint>(LmVec[c_idx][mc_idx]), false, false);
+        const arma::mat Freq_c_m(Freq_c[mc_idx], static_cast<a_uint>(K), static_cast<a_uint>(LmVec[c_idx][mc_idx]), false, false);
         // Get transition probability
         arma::cube TransProb_cm;
         if (MaxRec>-1){
           TransProbRed_cm = TransProbReduce(TransProb_field, d, SmoothParam);
           Forward_cm = Forward_cm * TransProbRed_cm;
-        }else if(DistInt){
-          Forward_cm = Forward_cm * TransProb_cube.slice(id);
-        }else{
-          arma::vec d_vec(1);
-          d_vec(0) = d;
-          TransProb_cm = TransProbCompute(Prop, P, d_vec, SmoothParam, NbThreads);
-          Forward_cm = Forward_cm * TransProb_cm.slice(0);
-        }
+        }else{//} if(DistInt){
+          Forward_cm = Forward_cm * TransProb_cube.slice(static_cast<a_uint>(id));
+        }//else{
+        //   arma::vec d_vec(1);
+        //   d_vec(0) = d;
+        //   TransProb_cm = TransProbCompute(Prop, P, d_vec, SmoothParam, NbThreads);
+        //   Forward_cm = Forward_cm * TransProb_cm.slice(0);
+        // }
         const arma::vec & Viterbi_max_cm_1 = Viterbi_max_c[mc-1]; // reference
-        arma::uvec Viterbi_cm_whichmax(S);
-        arma::vec Viterbi_cm_max(S);
+        arma::uvec Viterbi_cm_whichmax(S,arma::fill::zeros);
+        arma::vec Viterbi_cm_max(S,arma::fill::zeros);
         // Loop through states
         for(a_uint s = 0; s < S; s++){
-          double EmisProb = 0.0;
-          if(is_approx){
-            EmisProb = EmissionProbApprox(Geno_c_m, Ancestry.row(s), Freq_c_m);
-          }else{
-            EmisProb = EmissionProbExact(Geno_c_m, Ancestry.row(s), Freq_c_m);
-          }
+          // double EmisProb = 0.0;
+          double EmisProb = is_approx ? EmissionProbApprox(Geno_c_m, Ancestry.row(s), Freq_c_m)
+                                      : EmissionProbExact(Geno_c_m, Ancestry.row(s), Freq_c_m);
           Forward_cm[s] = EmisProb * Forward_cm[s];
           arma::vec Viterbi_cm_col(S);
           if (MaxRec>-1){
             Viterbi_cm_col = Viterbi_max_cm_1 % TransProbRed_cm.col(s);
-            
-          }else if(DistInt){
-            Viterbi_cm_col = Viterbi_max_cm_1 % TransProb_cube.slice(id).col(s);
-          }else{
-            Viterbi_cm_col = Viterbi_max_cm_1 % TransProb_cm.slice(0).col(s);
+          }else{// if(DistInt){
+            Viterbi_cm_col = Viterbi_max_cm_1 % TransProb_cube.slice(static_cast<a_uint>(id)).col(s);
+          // }else{
+            // Viterbi_cm_col = Viterbi_max_cm_1 % TransProb_cm.slice(0).col(s);
           }
           Viterbi_cm_col *= EmisProb;
           Viterbi_cm_whichmax.at(s) = arma::index_max(Viterbi_cm_col);
           Viterbi_cm_max.at(s) = Viterbi_cm_col.max();
         }
-        double Lik = sum(Forward_cm);
-        LogLik_local += log(Lik);
-        Forward_cm = Forward_cm/Lik;
-        Viterbi_cm_max /= Viterbi_cm_max.max();
+        double Lik = arma::sum(Forward_cm);
+        if(Lik > 0.0) {
+          LogLik_local += std::log(Lik);
+          Forward_cm = Forward_cm / Lik;
+        }
+        Forward_c[mc] = Forward_cm.t();
+        double v_max = Viterbi_cm_max.max();
+        if(v_max > 0.0) Viterbi_cm_max /= v_max;
         Viterbi_max_c[mc] = Viterbi_cm_max;
         Viterbi_whichmax_c[mc-1] = Viterbi_cm_whichmax;
       }
@@ -863,79 +908,69 @@ List ForwardBackward(const List& Geno, const arma::vec& Prop, const int P,
     //////
     // Backward Step
     //////
-    arma::mat Posterior_c(M_c,S);
-    std::vector<arma::uword> Viterbi_c(M_c);
-    const arma::rowvec Forward_cm_1(&(Forward_c[M_c-1][0]), Forward_c[M_c-1].n_elem, false, true);
-    Posterior_c.row(M_c-1) = Forward_cm_1;
+    arma::mat Posterior_c(static_cast<a_uint>(M_c), static_cast<a_uint>(S), arma::fill::zeros);
+    std::vector<a_uint> Viterbi_c(M_c);
+    arma::vec final_fwd = Forward_c[M_c-1];
+    Posterior_c.row(M_c-1) = final_fwd.t();
     Viterbi_c[M_c-1] = arma::index_max(Viterbi_max_c[M_c-1]);
-    for(int mc = M_c-2; mc >= 0; mc--){
-      const arma::rowvec Forward_cm(&(Forward_c[mc][0]), Forward_c[mc].n_elem, false, true);
-      int id = RecIndex[mc];
-      double d = Dist[mc];
-      const arma::rowvec & Posterior_cm1 = Posterior_c.row(mc+1);
-      arma::mat Posterior_cm(1,S);
-      // const arma::sp_mat & TransProbRed_cm = TransProbRed[mc];
+    for(int mc = static_cast<int>(M_c)-2; mc >= 0; mc--){
+      size_t back_mc_idx = static_cast<size_t>(mc);
+      arma::vec fwd_mc = Forward_c[back_mc_idx];
+      arma::rowvec Forward_cm(fwd_mc.memptr(), fwd_mc.n_elem, false, false);
+      int id = static_cast<int>(RecIndex[back_mc_idx]);;
+      double d = Dist[back_mc_idx];
+      arma::rowvec Posterior_cm1 = Posterior_c.row(back_mc_idx+1);
+      arma::mat Posterior_cm(1, static_cast<a_uint>(S), arma::fill::zeros);
       arma::sp_mat TransProbRed_cm;
       arma::cube TransProb_cm;
       if (MaxRec>-1){
         TransProbRed_cm = TransProbReduce(TransProb_field, d, SmoothParam);
         Posterior_cm = Forward_cm * TransProbRed_cm;
-      }else if(DistInt){
-        Posterior_cm = Forward_cm * TransProb_cube.slice(id-1);
-      }else{
-        arma::vec d_vec(1);
-        d_vec(0) = d;
-        TransProb_cm = TransProbCompute(Prop, P, d_vec, SmoothParam, NbThreads);
-        Posterior_cm = Forward_cm * TransProb_cm.slice(0);
+      }else{// if(DistInt){
+        Posterior_cm = Forward_cm * TransProb_cube.slice(static_cast<a_uint>(id-1));
+      // }else{
+        // arma::vec d_vec(1);
+        // d_vec(0) = d;
+        // TransProb_cm = TransProbCompute(Prop, P, d_vec, SmoothParam, NbThreads);
+        // Posterior_cm = Forward_cm * TransProb_cm.slice(0);
       }
-      Posterior_cm = vectorise(Posterior_cm1/Posterior_cm);
+      Posterior_cm = arma::vectorise(Posterior_cm1/Posterior_cm);
       if (MaxRec>-1){
         Posterior_cm = TransProbRed_cm * Posterior_cm;
-      }else if(DistInt){
-        Posterior_cm = TransProb_cube.slice(id-1) * Posterior_cm;
-      }else{
-        Posterior_cm = TransProb_cm.slice(0) * Posterior_cm;
+      }else{//} if(DistInt){
+        Posterior_cm = TransProb_cube.slice(static_cast<a_uint>(id-1)) * Posterior_cm;
+        // }else{
+        // Posterior_cm = TransProb_cm.slice(0) * Posterior_cm;
       }
-      // if(MaxRec==-1){
-      //   Posterior_cm = Forward_cm * TransProb_cube.slice(id-1);
-      // }
-      // else {
-      //   TransProbRed_cm = TransProbReduce(TransProb_field, d, SmoothParam);
-      //   Posterior_cm = Forward_cm * TransProbRed_cm;
-      // }
-      // Posterior_cm = vectorise(Posterior_cm1/Posterior_cm);
-      // if(MaxRec==-1){
-      //   Posterior_cm = TransProb_cube.slice(id-1) * Posterior_cm;
-      // }
-      // else {
-      //   Posterior_cm = TransProbRed_cm * Posterior_cm;
-      // }
-      Posterior_cm = Posterior_cm % Forward_c[mc];
-      double tete = accu(Posterior_cm);
-      Posterior_cm = Posterior_cm/tete;
-      for(a_uint i=0; i<S; i++) Posterior_c.at(mc,i) = Posterior_cm.at(i,0);
-      const arma::uvec & Viterbi_whichmax_cm = Viterbi_whichmax_c[mc];
-      Viterbi_c[mc] = Viterbi_whichmax_cm[Viterbi_c[mc+1]];
+      Posterior_cm = Posterior_cm.t() % fwd_mc.t();
+      double tete = arma::accu(Posterior_cm);
+      if(tete > 0.0) Posterior_cm = Posterior_cm / tete;
+      Posterior_c.row(back_mc_idx) = Posterior_cm;
+      const arma::uvec & Viterbi_whichmax_cm = Viterbi_whichmax_c[back_mc_idx];
+      Viterbi_c[back_mc_idx] = Viterbi_whichmax_cm[Viterbi_c[back_mc_idx+1]];
     }
     //////
     // Ancestry
     //////
-    arma::mat Posterior_K_c(M_c,K);
-    arma::mat Viterbi_K_c(M_c,K);
+    arma::mat Posterior_K_c(static_cast<a_uint>(M_c), static_cast<a_uint>(K), arma::fill::zeros);
+    arma::mat Viterbi_K_c(static_cast<a_uint>(M_c), static_cast<a_uint>(K), arma::fill::zeros);
     for(a_uint mc = 0; mc < M_c; mc++){
-      const arma::rowvec & Posterior_cm = Posterior_c.row(mc);
-      Posterior_K_c.row(mc) = Posterior_cm * Ancestry_States_Prop * P;
-      Viterbi_K_c.row(mc) = Ancestry_States_Prop.row(Viterbi_c[mc]) * P;
+      size_t anc_mc_idx = static_cast<size_t>(mc);
+      arma::rowvec Posterior_cm = Posterior_c.row(anc_mc_idx);
+      Posterior_K_c.row(anc_mc_idx) = Posterior_cm * Ancestry_States_Prop * static_cast<double>(P);
+      Viterbi_K_c.row(anc_mc_idx) = Ancestry_States_Prop.row(Viterbi_c[anc_mc_idx]) * static_cast<double>(P);
     }
-    Posterior_K[c] = Posterior_K_c;
-    Viterbi_K[c] = Viterbi_K_c;
+    Posterior_K[c_idx] = Posterior_K_c;
+    Viterbi_K[c_idx] = Viterbi_K_c;
   }
-  #pragma omp critical
+#ifdef _OPENMP
+#pragma omp critical
+#endif
   LogLik += LogLik_local;
-  }
+}
   // Generate final output
-  List res = List::create( Named("Posterior") = Rcpp::wrap( Rcpp::RcppArmadillo::FieldImporter< arma::mat >( Posterior_K ) ),
-                           Named("Viterbi") = Rcpp::wrap( Rcpp::RcppArmadillo::FieldImporter< arma::mat >( Viterbi_K ) ),
+  List res = List::create( Named("Posterior") = Rcpp::wrap(Rcpp::RcppArmadillo::FieldImporter<arma::mat>(Posterior_K)),
+                           Named("Viterbi") = Rcpp::wrap(Rcpp::RcppArmadillo::FieldImporter<arma::mat>(Viterbi_K)),
                            Named("LogLik") = LogLik,
                            Named("EmisProbType") = Rcpp::wrap(EmisProbType)
   );
@@ -944,11 +979,12 @@ List ForwardBackward(const List& Geno, const arma::vec& Prop, const int P,
   List L_EmisProbType = res["EmisProbType"];
   // Add names
   for(int c = 0; c < C; c++){
-    List Geno_c = Geno[c];
+    R_xlen_t c_r = static_cast<R_xlen_t>(c);
+    List Geno_c = Geno[c_r];
     CharacterVector Markers_c = Geno_c.names();
-    NumericMatrix Posterior_K_c = L_Posterior[c];
-    NumericMatrix Viterbi_K_c = L_Viterbi[c];
-    CharacterVector EmisProbType_c = L_EmisProbType[c];
+    NumericMatrix Posterior_K_c = L_Posterior[c_r];
+    NumericMatrix Viterbi_K_c = L_Viterbi[c_r];
+    CharacterVector EmisProbType_c = L_EmisProbType[c_r];
     Posterior_K_c.attr("dimnames") = List::create(Markers_c,GroupNames);
     Viterbi_K_c.attr("dimnames") = List::create(Markers_c,GroupNames);
     EmisProbType_c.attr("names") = Markers_c;

@@ -55,13 +55,13 @@ BEGIN_RCPP
 END_RCPP
 }
 // InitializeFreq
-List InitializeFreq(const List& Geno, arma::uword K, CharacterVector Group_names, int Seed, double MinParamBound, int NbThreads);
+List InitializeFreq(const List& Geno, a_uint K, CharacterVector Group_names, int Seed, double MinParamBound, int NbThreads);
 RcppExport SEXP _AdmixPoly_InitializeFreq(SEXP GenoSEXP, SEXP KSEXP, SEXP Group_namesSEXP, SEXP SeedSEXP, SEXP MinParamBoundSEXP, SEXP NbThreadsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< const List& >::type Geno(GenoSEXP);
-    Rcpp::traits::input_parameter< arma::uword >::type K(KSEXP);
+    Rcpp::traits::input_parameter< a_uint >::type K(KSEXP);
     Rcpp::traits::input_parameter< CharacterVector >::type Group_names(Group_namesSEXP);
     Rcpp::traits::input_parameter< int >::type Seed(SeedSEXP);
     Rcpp::traits::input_parameter< double >::type MinParamBound(MinParamBoundSEXP);
@@ -219,8 +219,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // ForwardBackward
-List ForwardBackward(const List& Geno, const arma::vec& Prop, const int P, const List& Freq, const List& PairwiseDist, const arma::vec& DistVal, const double SmoothParam, const int MaxRec, const bool DistInt, const int EmisProbMaxPermut, int NbThreads);
-RcppExport SEXP _AdmixPoly_ForwardBackward(SEXP GenoSEXP, SEXP PropSEXP, SEXP PSEXP, SEXP FreqSEXP, SEXP PairwiseDistSEXP, SEXP DistValSEXP, SEXP SmoothParamSEXP, SEXP MaxRecSEXP, SEXP DistIntSEXP, SEXP EmisProbMaxPermutSEXP, SEXP NbThreadsSEXP) {
+List ForwardBackward(const List& Geno, const arma::vec& Prop, const int P, const List& Freq, const List& PairwiseDist, const arma::vec& DistVal, const double SmoothParam, const int MaxRec, const int EmisProbMaxPermut, int NbThreads);
+RcppExport SEXP _AdmixPoly_ForwardBackward(SEXP GenoSEXP, SEXP PropSEXP, SEXP PSEXP, SEXP FreqSEXP, SEXP PairwiseDistSEXP, SEXP DistValSEXP, SEXP SmoothParamSEXP, SEXP MaxRecSEXP, SEXP EmisProbMaxPermutSEXP, SEXP NbThreadsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -232,10 +232,9 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const arma::vec& >::type DistVal(DistValSEXP);
     Rcpp::traits::input_parameter< const double >::type SmoothParam(SmoothParamSEXP);
     Rcpp::traits::input_parameter< const int >::type MaxRec(MaxRecSEXP);
-    Rcpp::traits::input_parameter< const bool >::type DistInt(DistIntSEXP);
     Rcpp::traits::input_parameter< const int >::type EmisProbMaxPermut(EmisProbMaxPermutSEXP);
     Rcpp::traits::input_parameter< int >::type NbThreads(NbThreadsSEXP);
-    rcpp_result_gen = Rcpp::wrap(ForwardBackward(Geno, Prop, P, Freq, PairwiseDist, DistVal, SmoothParam, MaxRec, DistInt, EmisProbMaxPermut, NbThreads));
+    rcpp_result_gen = Rcpp::wrap(ForwardBackward(Geno, Prop, P, Freq, PairwiseDist, DistVal, SmoothParam, MaxRec, EmisProbMaxPermut, NbThreads));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -286,13 +285,13 @@ BEGIN_RCPP
 END_RCPP
 }
 // rdirichlet_cpp
-arma::mat rdirichlet_cpp(arma::uword N, arma::uword J, double alpha, int Seed);
+arma::mat rdirichlet_cpp(a_uint N, a_uint J, double alpha, int Seed);
 RcppExport SEXP _AdmixPoly_rdirichlet_cpp(SEXP NSEXP, SEXP JSEXP, SEXP alphaSEXP, SEXP SeedSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< arma::uword >::type N(NSEXP);
-    Rcpp::traits::input_parameter< arma::uword >::type J(JSEXP);
+    Rcpp::traits::input_parameter< a_uint >::type N(NSEXP);
+    Rcpp::traits::input_parameter< a_uint >::type J(JSEXP);
     Rcpp::traits::input_parameter< double >::type alpha(alphaSEXP);
     Rcpp::traits::input_parameter< int >::type Seed(SeedSEXP);
     rcpp_result_gen = Rcpp::wrap(rdirichlet_cpp(N, J, alpha, Seed));
@@ -389,7 +388,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_AdmixPoly_TransProbComponents", (DL_FUNC) &_AdmixPoly_TransProbComponents, 4},
     {"_AdmixPoly_EmissionProbExact", (DL_FUNC) &_AdmixPoly_EmissionProbExact, 3},
     {"_AdmixPoly_EmissionProbApprox", (DL_FUNC) &_AdmixPoly_EmissionProbApprox, 3},
-    {"_AdmixPoly_ForwardBackward", (DL_FUNC) &_AdmixPoly_ForwardBackward, 11},
+    {"_AdmixPoly_ForwardBackward", (DL_FUNC) &_AdmixPoly_ForwardBackward, 10},
     {"_AdmixPoly_FormatHaplotype", (DL_FUNC) &_AdmixPoly_FormatHaplotype, 5},
     {"_AdmixPoly_FormatVariant", (DL_FUNC) &_AdmixPoly_FormatVariant, 6},
     {"_AdmixPoly_FilterMissing", (DL_FUNC) &_AdmixPoly_FilterMissing, 5},

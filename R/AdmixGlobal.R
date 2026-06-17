@@ -129,7 +129,7 @@ AdmixGlobal <- function(Geno, K, P=NULL, ParamToUpdate="both",
   stopifnot("ParamToUpdate must be chosen among: both, Prop or Freq" =
               ParamToUpdate%in%c("both","Prop","Freq"))
   stopifnot("When informed, PropInit must be a numeric matrix" =
-              is.null(PropInit) || (is.matrix(Geno[[1]]) && is.numeric(Geno[[1]])))
+              is.null(PropInit) || (is.matrix(PropInit) && is.numeric(PropInit)))
   stopifnot("When informed, PropInit must have the same number of rows as Geno matrices" =
               is.null(PropInit) || nrow(PropInit)==nrow(Geno[[1]]))
   stopifnot("When informed, PropInit must have K columns" =
@@ -230,7 +230,7 @@ AdmixGlobal <- function(Geno, K, P=NULL, ParamToUpdate="both",
   ## Initial admixture proportions
   if(is.null(PropInit)){
     Prop <- .rdirichlet_cpp(N,K,100,Seed) %>%
-      matrix(.,nrow = ,ncol = K,dimnames = list(Ind_names,Group_names))
+      matrix(.,nrow = N,ncol = K,dimnames = list(Ind_names,Group_names))
   }else{
     Prop <- PropInit
   }

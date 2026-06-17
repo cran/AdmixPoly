@@ -91,33 +91,35 @@ SimulatePop <- function(K=3L, N=100L, P=6L, M=1000L, C=5L, L=10L, SmoothParam=1,
               N>=2L && length(N)==1)
   stopifnot("P must be positive integers, either as single value or as a vector" =
               all(P>=1L))
-  stopifnot("M must be an integer superior or equal to 2" =
-              M>=2L && length(M)==1)
   stopifnot("L must be integers superior or equal to 2, either as single value or as a vector" =
               all(L>=2L))
   stopifnot("C must be a positive integer" =
-              C>=1L && length(M)==1)
+              C>=1L && length(C)==1)
+  stopifnot("M must be an integer superior or equal to 2C" =
+              M>=2*C && length(M)==1)
   stopifnot("SmoothParam must be a positive numeric value" =
               SmoothParam>0)
   stopifnot("When informed, GeneticMap must be a dataframe with three named columns
-             (Marker, Chromosome and Distance)" =
+             (Marker, Chromosome and Distance) and a minimum of 2 markers per
+             chromosome" =
               is.null(GeneticMap) ||
               (is.data.frame(GeneticMap) &&
-                 all(c("Marker","Chromosome","Distance")%in%colnames(GeneticMap))))
+                 all(c("Marker","Chromosome","Distance")%in%colnames(GeneticMap)) &&
+                 min(table(GeneticMap$Chromosome)==2)))
   stopifnot("When informed, Prop must be a matrix of numeric values" =
               is.null(Prop) || (is.matrix(Prop) && is.numeric(Prop)))
-  stopifnot("When informed, Freq matrices must be numeric matrices" =
-              is.null(Freq) || (is.matrix(Freq[[1]]) && is.numeric(Freq[[1]])))
+  stopifnot("When informed, Freq must be a list of numeric matrices of size superior or equal to 2C" =
+              is.null(Freq) || (length(Freq) >= 2*C && is.matrix(Freq[[1]]) && is.numeric(Freq[[1]])))
   stopifnot("When informed, Freq matrices must have same number of rows as Prop" =
               is.null(Freq) || is.null(Prop) || ncol(Prop)==nrow(Freq[[1]]))
   stopifnot("AlphaProp must be a positive numeric value" =
-              AlphaProp>=0)
+              AlphaProp>0)
   stopifnot("AlphaFreq must be a positive numeric value" =
-              AlphaFreq>=0)
-  stopifnot("AlphaFreq must be a positive numeric value" =
+              AlphaFreq>0)
+  stopifnot("SeqError must be a positive numeric value between 0 and 1" =
               SeqError>=0 && SeqError<1)
   stopifnot("When informed, Depth must be a single value or a matrix of size N x M with positive integers" =
-              is.null(Depth) || (all(Depth>=1L) && is.matrix(Depth) && nrow(Depth)==N && ncol(Depth)==M))
+              is.null(Depth) || (all(Depth>=1L) && (length(Depth)==1) || (is.matrix(Depth) && nrow(Depth)==N && ncol(Depth)==M)))
 
   ## Set Seeds
   set.seed(Seed)
@@ -152,8 +154,7 @@ SimulatePop <- function(K=3L, N=100L, P=6L, M=1000L, C=5L, L=10L, SmoothParam=1,
     L <- sapply(Marker_names,function(m)L)
   }
   if(length(P)==1) P <- rep(P,N)
-  if(length(L)==1) P <- rep(L,M)
-  
+
   ## Additional checks
   stopifnot("When informed, Depth must be either a scalar or a matrix of positive integers" = 
               is.null(Depth) || (length(Depth)==1 && Depth>0) || 
